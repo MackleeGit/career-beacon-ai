@@ -126,10 +126,14 @@ async def _call_gemini(prompt: str, system_instruction: str, client: httpx.Async
 # Retry wrapper
 # ---------------------------------------------------------------------------
 
-TRANSIENT_CODES = {400, 429, 500, 502, 503, 504}
+TRANSIENT_CODES = {400, 500, 502, 503, 504}
+_PROVIDER_COOLDOWN_UNTIL: dict = {}
 
 async def _with_retries(provider_fn, label: str, **kwargs) -> dict:
     """Run a provider function with exponential-backoff retries on transient or JSON errors."""
+    import time as _time
+    if _time.time() < _PROVIDER_COOLDOWN_UNTIL.get(label, 0):
+        raise RuntimeError(f"{label} in 429 rate-limit cooldown")
     delay = BASE_DELAY
     last_err = None
     async with httpx.AsyncClient() as client:
@@ -139,6 +143,10 @@ async def _with_retries(provider_fn, label: str, **kwargs) -> dict:
                 return await provider_fn(client=client, **kwargs)
             except httpx.HTTPStatusError as e:
                 last_err = e
+                if e.response.status_code == 429:
+                    _PROVIDER_COOLDOWN_UNTIL[label] = _time.time() + 60.0
+                    print(f"[AI] {label} hit 429 rate limit -> immediate failover (60s cooldown)")
+                    break
                 if e.response.status_code in TRANSIENT_CODES and attempt < MAX_RETRIES:
                     print(f"[AI] {label} status {e.response.status_code}, retrying in {delay}s...")
                     await asyncio.sleep(delay)

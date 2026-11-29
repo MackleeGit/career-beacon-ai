@@ -242,6 +242,29 @@ export default function AdminPortal({ user, onSignOut }) {
 
   useEffect(() => {
     loadAdminData();
+    let isMounted = true;
+    const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const [statsRes, careersRes, mentorsRes, flagsRes] = await Promise.all([
+          getAdminStats(),
+          getAdminPendingCareers(),
+          getAdminMentors(),
+          getAdminFlaggedContent(),
+        ]);
+        if (!isMounted) return;
+        if (statsRes?.stats) setStats(statsRes.stats);
+        if (careersRes?.pending_careers) setPendingCareers(careersRes.pending_careers);
+        if (mentorsRes?.mentors) setMentors(mentorsRes.mentors);
+        if (flagsRes?.flagged_items) setFlaggedItems(flagsRes.flagged_items);
+      } catch {
+        // Ignore transient background poll errors
+      }
+    }, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {

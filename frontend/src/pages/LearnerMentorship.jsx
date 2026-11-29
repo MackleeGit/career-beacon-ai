@@ -272,6 +272,38 @@ export default function LearnerMentorship({
 
   useEffect(() => {
     loadEcosystem();
+    let isMounted = true;
+    const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const [mRes, cRes, sRes] = await Promise.all([
+          getMentorMatches(),
+          getMentorshipConnections('learner'),
+          getMentorshipSessions('learner'),
+        ]);
+        if (!isMounted) return;
+        if (mRes) setMatchData(mRes);
+        if (cRes?.connections) {
+          setConnections(cRes.connections);
+          setSelectedConnId((prev) => {
+            if (prev && cRes.connections.some((c) => c.id === prev)) return prev;
+            const firstAcc = cRes.connections.find((c) => c.status === 'accepted');
+            return firstAcc ? firstAcc.id : prev;
+          });
+        }
+        if (sRes?.sessions) {
+          setSessions(
+            [...sRes.sessions].sort((a, b) => new Date(a.slot_start_iso) - new Date(b.slot_start_iso))
+          );
+        }
+      } catch {
+        // Ignore transient background poll errors
+      }
+    }, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, [user?.id]);
 
   const activeConnection = connections.find((c) => c.id === selectedConnId);

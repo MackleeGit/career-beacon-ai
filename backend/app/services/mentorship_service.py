@@ -820,7 +820,7 @@ class MentorshipService:
             return existing
 
         conn = {
-            "id": f"conn-{uuid.uuid4().hex[:10]}",
+            "id": str(uuid.uuid4()),
             "learner_id": learner_id,
             "mentor_id": mentor_id,
             "mentor_name": mentor_obj.get("full_name", "Mentor"),
@@ -836,7 +836,7 @@ class MentorshipService:
 
         if initial_status == "accepted":
             store["messages"].append({
-                "id": f"msg-{uuid.uuid4().hex[:10]}",
+                "id": str(uuid.uuid4()),
                 "connection_id": conn["id"],
                 "sender_id": mentor_id,
                 "sender_name": mentor_obj.get("full_name", "Mentor"),
@@ -981,7 +981,7 @@ class MentorshipService:
             else conn.get("learner_snapshot", {}).get("learner_name", "Learner")
         )
         msg = {
-            "id": f"msg-{uuid.uuid4().hex[:10]}",
+            "id": str(uuid.uuid4()),
             "connection_id": connection_id,
             "sender_id": sender_id,
             "sender_name": sender_name,
@@ -1393,11 +1393,12 @@ class MentorshipService:
         if not mentor:
             raise ValueError("Mentor not found.")
 
-        avail_days = set(mentor.get("available_days") or ["Tue", "Thu"])
+        raw_days = mentor.get("available_days") or ["Tue", "Thu"]
+        avail_days = {str(d).strip()[:3].title() for d in raw_days if d} or {"Tue", "Thu"}
         window = mentor.get("preferred_time_window", "Evening")
         if window == "Morning":
             start_hours = [9, 10, 11]
-        elif window == "Afternoon":
+        elif window == "Afternoon" or "13:" in str(window) or "14:" in str(window) or "15:" in str(window):
             start_hours = [14, 15, 16]
         elif window == "Flexible":
             start_hours = [10, 14, 18]
@@ -1538,7 +1539,7 @@ class MentorshipService:
             f"&location={quote(meeting_url)}"
         )
 
-        session_id = f"sess-{uuid.uuid4().hex[:10]}"
+        session_id = str(uuid.uuid4())
         session_record = {
             "id": session_id,
             "learner_id": learner_id,

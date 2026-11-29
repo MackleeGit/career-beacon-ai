@@ -89,11 +89,14 @@ async def get_system_stats(http_req: Request):
         mentor_count = sum(1 for p in profiles if p.get("role") == "mentor")
         total_users = len(profiles)
 
-        # 2. Total careers & unreviewed careers
-        careers_res = supabase_client.table("careers").select("id, review_status").execute()
+        # 2. Total careers & unreviewed AI-induced careers
+        careers_res = supabase_client.table("careers").select("id, review_status, source_origin").execute()
         all_careers = careers_res.data or []
         total_careers = len(all_careers)
-        unreviewed_careers = sum(1 for c in all_careers if c.get("review_status") == "unreviewed")
+        unreviewed_careers = sum(
+            1 for c in all_careers
+            if c.get("review_status") == "unreviewed" and c.get("source_origin") == "llm"
+        )
 
         # 3. Active mentorship service store metrics
         store = mentorship_service._ensure_store()
@@ -137,6 +140,7 @@ async def get_pending_careers(http_req: Request):
             supabase_client.table("careers")
             .select("id, title, description, created_at, source_origin, review_status")
             .eq("review_status", "unreviewed")
+            .eq("source_origin", "llm")
             .order("created_at", desc=True)
             .limit(50)
             .execute()
