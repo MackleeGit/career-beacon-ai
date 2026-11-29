@@ -135,37 +135,58 @@ async def mentor_onboarding(request: MentorOnboardingRequest, http_req: Request)
     """
     user_id = get_verified_user_id(http_req)
 
-    # 1. Resolve all expertise skills against taxonomy
+    # 1. Resolve all expertise skills against taxonomy (with 0.82 vector deduplication)
     resolved_skill_ids: List[str] = []
     skill_names: List[str] = []
+    canonical_skills_cache: Optional[List[dict]] = None
     for sk in request.expertise:
         clean_name = sk.name.strip()
-        skill_names.append(clean_name)
         real_skill_id = sk.skill_id
 
         if not real_skill_id:
             exact = (
                 supabase_client.table("skills")
-                .select("id")
+                .select("id, name")
                 .ilike("name", clean_name)
                 .limit(1)
                 .execute()
             )
             if exact.data:
                 real_skill_id = exact.data[0]["id"]
+                clean_name = exact.data[0].get("name") or clean_name
             else:
-                new_sk = (
-                    supabase_client.table("skills")
-                    .insert({"name": clean_name, "category": sk.category})
-                    .execute()
-                )
-                if not new_sk.data:
-                    raise HTTPException(
-                        status_code=500,
-                        detail=f"Failed to create skill record for '{sk.name}'.",
+                if canonical_skills_cache is None:
+                    try:
+                        all_sk = supabase_client.table("skills").select("id, name, category").limit(5000).execute()
+                        canonical_skills_cache = all_sk.data or []
+                    except Exception:
+                        canonical_skills_cache = []
+                vec_match = None
+                if canonical_skills_cache:
+                    try:
+                        vec_match = await embedding_service.match_canonical_skill(
+                            clean_name, canonical_skills_cache, threshold=0.82
+                        )
+                    except Exception:
+                        vec_match = None
+                if vec_match:
+                    real_skill_id = vec_match["id"]
+                    clean_name = vec_match.get("name") or clean_name
+                else:
+                    new_sk = (
+                        supabase_client.table("skills")
+                        .insert({"name": clean_name, "category": sk.category})
+                        .execute()
                     )
-                real_skill_id = new_sk.data[0]["id"]
+                    if not new_sk.data:
+                        raise HTTPException(
+                            status_code=500,
+                            detail=f"Failed to create skill record for '{sk.name}'.",
+                        )
+                    real_skill_id = new_sk.data[0]["id"]
+                    canonical_skills_cache.append({"id": real_skill_id, "name": clean_name, "category": sk.category})
 
+        skill_names.append(clean_name)
         resolved_skill_ids.append(real_skill_id)
 
     # 2. Build symmetrized mentor_vector embedding
@@ -185,12 +206,19 @@ async def mentor_onboarding(request: MentorOnboardingRequest, http_req: Request)
             detail="Embedding service unavailable. Please try again.",
         )
 
-    # 3. Persist into `mentors` table using live schema columns (id, profile_id, bio, expertise, mentor_vector)
+    # 3. Persist into `mentors` table using live schema columns
     mentor_db_payload = {
         "profile_id": user_id,
         "bio": request.bio.strip(),
         "expertise": f"{request.primary_domain.strip()} | {request.headline.strip()} | {expertise_names}",
-        "mentor_vector": mentor_vector,
+        "primary_domain": request.primary_domain.strip(),
+        "headline": request.headline.strip(),
+        "expertise_skills": skill_names,
+        "weekly_hours": request.weekly_hours,
+        "max_mentees": request.max_mentees,
+        "available_days": request.available_days or ["Tue", "Thu"],
+        "preferred_time_window": request.preferred_time_window or "Evening",
+        "is_verified": True,
     }
     existing_m = None
     try:

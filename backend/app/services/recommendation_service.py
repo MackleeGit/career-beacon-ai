@@ -35,7 +35,7 @@ from urllib.parse import urlparse
 from app.core.database import supabase_client
 from app.services.embedding_service import EmbeddingService
 from app.services.content_service import ContentService, is_lesson_rejected
-from app.services.learning_history_service import LearningHistoryService, ATTEMPTS_FILE, ACTIVITY_FILE
+from app.services.learning_history_service import LearningHistoryService
 
 logger = logging.getLogger("career_beacon.recommendation_service")
 
@@ -92,16 +92,35 @@ def _lesson_matches_career(
     if not expected or actual == expected:
         return True
 
-    # Allow sharing across sibling occupations within the same occupational domain.
-    learner_domain = resolve_career_domain_standard(career_title, onet_soc_code)
-    lesson_domain = resolve_career_domain_standard(lesson_career, None)
-    if learner_domain != "general" and learner_domain == lesson_domain:
+    # Allow sharing across sibling occupations within the same unified 7-field taxonomy.
+    from app.core.career_fields import classify_career_field
+    learner_field = classify_career_field(career_title, onet_soc_code)["field_id"]
+    lesson_field = classify_career_field(lesson_career, None)["field_id"]
+    if learner_field == lesson_field:
         return True
 
     # If the lesson teaches one of the learner's explicitly enrolled canonical skills,
-    # allow sharing across occupations.
+    # allow cross-occupation sharing ONLY when the lesson's LLM domain_tags include
+    # the learner's canonical career field (prevents e.g. clinical lessons leaking into ops/tech).
     skill_id = item.get("associated_skill_id")
     if enrolled_skill_ids and skill_id in enrolled_skill_ids:
+        from app.core.career_fields import classify_career_field
+        learner_field = classify_career_field(career_title, onet_soc_code)["field_id"]
+        c_meta = item.get("content")
+        if isinstance(c_meta, str):
+            try:
+                import json as _json
+                c_meta = _json.loads(c_meta)
+            except Exception:
+                c_meta = {}
+        elif not isinstance(c_meta, dict):
+            c_meta = {}
+        lesson_tags = item.get("domain_tags") or c_meta.get("domain_tags")
+        if not lesson_tags:
+            fallback_fid = item.get("field_id") or c_meta.get("field_id")
+            lesson_tags = [fallback_fid] if fallback_fid else []
+        if lesson_tags:
+            return learner_field in lesson_tags
         return True
     return False
 
@@ -667,36 +686,14 @@ class RecommendationService:
 
         STAGE1_COSINE_FLOOR = 0.55
 
-        # 4. STAGE 1: DATABASE COARSE FILTER (pgvector Semantic Recall)
+        # 4. STAGE 1: FAST ENROLLED-SKILL RECALL + VECTOR SCORING (RPC fallback only if sparse)
         candidates: List[Dict[str, Any]] = []
-        try:
-            rpc_res = supabase_client.rpc(
-                "match_micro_content",
-                {
-                    "query_embedding": query_embedding,
-                    "match_threshold": STAGE1_COSINE_FLOOR,
-                    "match_count": 100,
-                }
-            ).execute()
-            if rpc_res.data:
-                candidates = rpc_res.data
-                logger.info(f"Stage 1 Coarse Filter retrieved {len(candidates)} candidates via match_micro_content RPC.")
-        except Exception as e:
-            logger.warning(f"match_micro_content RPC call failed ({e}); falling back to relational fetch.")
-
-        # Filter explicit cross-career records before deciding whether recall is sufficient.
-        candidates = _filter_candidates_for_career(
-            candidates, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
-        )
-
-        # If the global semantic top set is too small after career/source filtering,
-        # supplement it with a wider pool tied to the learner's enrolled skills.
-        if len(candidates) < limit and user_skill_ids:
+        seen_ids = set()
+        if user_skill_ids:
             try:
                 table_res = supabase_client.table("micro_content").select("*").in_(
                     "associated_skill_id", list(user_skill_ids)
                 ).limit(200).execute()
-                seen_ids = {item.get("id") for item in candidates if item.get("id")}
                 for item in (table_res.data or []):
                     if item.get("id") in seen_ids or not _lesson_matches_career(
                         item, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
@@ -710,9 +707,33 @@ class RecommendationService:
                 candidates = _filter_candidates_for_career(
                     candidates, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
                 )
-                logger.info(f"Career-filtered candidate pool contains {len(candidates)} lessons.")
+                logger.info(f"Fast enrolled-skill recall retrieved {len(candidates)} career-filtered candidates.")
             except Exception as e:
-                logger.error(f"Failed to supplement targeted career candidate pool: {e}")
+                logger.warning(f"Enrolled-skill micro_content fetch failed ({e}); trying match_micro_content RPC.")
+
+        # Fall back to global pgvector RPC only when enrolled-skill recall has fewer than `limit` lessons
+        if len(candidates) < limit:
+            try:
+                rpc_res = supabase_client.rpc(
+                    "match_micro_content",
+                    {
+                        "query_embedding": query_embedding,
+                        "match_threshold": STAGE1_COSINE_FLOOR,
+                        "match_count": 100,
+                    }
+                ).execute()
+                if rpc_res.data:
+                    rpc_filtered = _filter_candidates_for_career(
+                        rpc_res.data, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
+                    )
+                    for item in rpc_filtered:
+                        if item.get("id") not in seen_ids:
+                            candidates.append(item)
+                            if item.get("id"):
+                                seen_ids.add(item["id"])
+                    logger.info(f"Stage 1 RPC supplement brought candidate pool to {len(candidates)} lessons.")
+            except Exception as e:
+                logger.warning(f"match_micro_content RPC call failed ({e}).")
 
         # 4B. JUST-IN-TIME DYNAMIC CURRICULUM POPULATION
         # Verify how many candidate lessons actually match the learner's enrolled career skills
@@ -755,48 +776,31 @@ class RecommendationService:
             needed_count = 1
             logger.info(
                 f"Learner {user_id} ({career_title}) has {len(relevant_candidates)}/{limit} relevant lessons; "
-                f"trying up to {needed_count} career-aware lessons from additional sources."
+                f"scheduling non-blocking background top-up for {needed_count} skill(s)."
             )
-            if skills_needing_content:
-                sem = asyncio.Semaphore(2)
+            skills_to_generate = skills_needing_content[:needed_count]
 
-                async def _paced_gen(s):
-                    async with sem:
-                        try:
-                            res = await asyncio.wait_for(
-                                self.content_service.generate_dynamic_lesson_for_skill(
-                                    skill_id=s["id"],
-                                    skill_name=s["name"],
-                                    category=s.get("category", "Core"),
-                                    career_title=career_title,
-                                    target_proficiency=s["proficiency"],
-                                    career_skill_context=career_skills_map.get(s["id"], {}),
-                                ),
-                                timeout=7.0,
-                            )
-                            await asyncio.sleep(0.1)
-                            return res
-                        except asyncio.TimeoutError:
-                            logger.warning(f"JIT generation timed out after 7.0s for '{s.get('name')}'; serving existing candidates.")
-                            return None
-                        except Exception as e:
-                            logger.error(f"JIT generation error for '{s.get('name')}': {e}")
-                            return None
+            async def _background_topup(skill_list):
+                for s in skill_list:
+                    try:
+                        await asyncio.wait_for(
+                            self.content_service.generate_dynamic_lesson_for_skill(
+                                skill_id=s["id"],
+                                skill_name=s["name"],
+                                category=s.get("category", "Core"),
+                                career_title=career_title,
+                                target_proficiency=s["proficiency"],
+                                career_skill_context=career_skills_map.get(s["id"], {}),
+                            ),
+                            timeout=25.0,
+                        )
+                    except Exception as bg_err:
+                        logger.warning(f"Background recommendation top-up notice for '{s.get('name')}': {bg_err}")
 
-                skills_to_generate = skills_needing_content[:needed_count] if skills_needing_content else [
-                    s for s in priority_skills if needs_source_diversity(s)
-                ][:needed_count]
-                tasks = [_paced_gen(s) for s in skills_to_generate]
-                try:
-                    new_lessons = await asyncio.gather(*tasks, return_exceptions=True)
-                    for lesson in new_lessons:
-                        if isinstance(lesson, dict) and lesson.get("id"):
-                            lesson["similarity"] = _best_query_similarity(lesson.get("embedding"))
-                            if lesson["similarity"] is not None and lesson["similarity"] >= STAGE1_COSINE_FLOOR:
-                                candidates.insert(0, lesson)
-                                logger.info(f"Just-In-Time delivered tailored lesson: '{lesson.get('title')}'")
-                except Exception as e:
-                    logger.error(f"Error during Just-In-Time dynamic lesson generation: {e}")
+            try:
+                asyncio.create_task(_background_topup(skills_to_generate))
+            except RuntimeError:
+                pass
 
         candidates = _filter_candidates_for_career(
             candidates, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
@@ -1092,19 +1096,6 @@ class RecommendationService:
                 lid = row.get("lesson_id")
                 if lid and lid not in passed_lesson_ids:
                     passed_lesson_ids.append(lid)
-        except Exception:
-            pass
-
-        # 2. Merge local durable assessment attempts fallback
-        try:
-            from app.services.learning_history_service import ATTEMPTS_FILE
-            if os.path.exists(ATTEMPTS_FILE):
-                with open(ATTEMPTS_FILE, "r", encoding="utf-8") as f:
-                    all_attempts = json.load(f)
-                for a in all_attempts:
-                    if a.get("user_id") == user_id and a.get("passed") is True and a.get("lesson_id"):
-                        if a["lesson_id"] not in passed_lesson_ids:
-                            passed_lesson_ids.append(a["lesson_id"])
         except Exception:
             pass
 

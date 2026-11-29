@@ -1,4 +1,4 @@
-// src/pages/Dashboard.jsx
+// src/pages/LearnerDashboard.jsx
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../lib/SupabaseClient';
 import {
@@ -117,7 +117,7 @@ function SkillCard({ skill, onFocusSkill }) {
   );
 }
 
-export default function Dashboard({ user, career, skills = [], onSkillUpdated, onRecalibrateCareer }) {
+export default function LearnerDashboard({ user, career, skills = [], onSkillUpdated, onRecalibrateCareer }) {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'feed' | 'graph' | 'saved' | 'mentorship' | 'settings'
   const [feedInitialSubTab, setFeedInitialSubTab] = useState('daily');
   const [mentorshipInitialSubTab, setMentorshipInitialSubTab] = useState('matches');
@@ -210,20 +210,31 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
     }
   };
 
-  const [overviewFeed, setOverviewFeed] = useState({ recommendations: [], completed: [], loading: true });
+  const [overviewFeed, setOverviewFeed] = useState({ recommendations: [], completed: [], loading: true, error: null });
   const [cachedDailyDrop, setCachedDailyDrop] = useState(null);
+  const [overviewRetryKey, setOverviewRetryKey] = useState(0);
   const [skillSearch, setSkillSearch] = useState('');
   const [skillFilter, setSkillFilter] = useState('all'); // 'all' | 'gaps' | 'mastered'
 
   useEffect(() => {
     setCachedDailyDrop(null);
-    setOverviewFeed({ recommendations: [], completed: [], loading: true });
+    setOverviewFeed({ recommendations: [], completed: [], loading: true, error: null });
   }, [user?.id]);
 
   useEffect(() => {
     let isMounted = true;
     async function loadOverviewSnapshot() {
       if (!user?.id || activeTab !== 'overview') return;
+      if (cachedDailyDrop?.userId === user.id && cachedDailyDrop?.drop?.lessons?.length && overviewRetryKey === 0) {
+        setOverviewFeed({
+          recommendations: cachedDailyDrop.drop.lessons.slice(0, 3),
+          completed: [],
+          loading: false,
+          error: null,
+        });
+        return;
+      }
+      setOverviewFeed((prev) => ({ ...prev, loading: true, error: null }));
       try {
         const dropRes = await getCurrentDailyDrop().catch(() => null);
         if (dropRes?.drop?.lessons?.length && isMounted) {
@@ -232,6 +243,7 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
             recommendations: dropRes.drop.lessons.slice(0, 3),
             completed: [],
             loading: false,
+            error: null,
           });
           return;
         }
@@ -241,11 +253,16 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
             recommendations: (res.recommendations || []).slice(0, 3),
             completed: (res.completed_library || []).slice(0, 3),
             loading: false,
+            error: null,
           });
         }
-      } catch {
+      } catch (err) {
         if (isMounted) {
-          setOverviewFeed((prev) => ({ ...prev, loading: false }));
+          setOverviewFeed((prev) => ({
+            ...prev,
+            loading: false,
+            error: err?.message || 'Unable to load your daily sprint.',
+          }));
         }
       }
     }
@@ -253,7 +270,7 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
     return () => {
       isMounted = false;
     };
-  }, [user?.id, skills, activeTab]);
+  }, [user?.id, skills, activeTab, overviewRetryKey]);
 
   const [learnerSessions, setLearnerSessions] = useState([]);
   const [learnerConnections, setLearnerConnections] = useState([]);
@@ -276,12 +293,16 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
       }
     }
     loadNotificationsData();
-    const interval = setInterval(loadNotificationsData, 8000);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        loadNotificationsData();
+      }
+    }, 5000);
     return () => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, [user?.id, activeTab]);
+  }, [user?.id]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -812,26 +833,6 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
                   </div>
                   <ThemeSelector showLabels size="md" />
                 </div>
-
-                {onRecalibrateCareer && (
-                  <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                        Recalibrate Career &amp; Skills
-                      </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                        Choose a different occupation or adjust your baseline skill ratings without deleting your account history.
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      onClick={onRecalibrateCareer}
-                    >
-                      <RotateCcw size={14} /> Recalibrate Baseline
-                    </button>
-                  </div>
-                )}
               </div>
 
               {/* Danger Zone Card */}
@@ -868,11 +869,6 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
                     Pass 5-question lesson checkpoints or complete 1-on-1 mentor sessions to advance your proficiency for <strong style={{ color: 'var(--text-primary)' }}>{career?.title}</strong>.
                   </p>
                 </div>
-                {onRecalibrateCareer && (
-                  <button type="button" className="btn btn--secondary btn--sm" onClick={onRecalibrateCareer}>
-                    <RotateCcw size={14} /> Recalibrate Baseline
-                  </button>
-                )}
               </div>
               {renderSkillMatrixSection('All Tracked Competencies')}
             </div>
@@ -976,7 +972,7 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
                           Verify Your Calendar &amp; Professional Identity
                         </div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          Connect your Google and LinkedIn accounts to enable 1-on-1 mentorship bookings and instant calendar invites.
+                          Add your calendar email, LinkedIn, or GitHub profile to personalize your mentorship identity and invite preferences.
                         </div>
                       </div>
                     </div>
@@ -1020,10 +1016,23 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
                   </div>
 
                   {overviewFeed.loading ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} aria-busy="true">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--accent)', fontWeight: 500 }}>
+                        <div className="spinner" style={{ width: '13px', height: '13px', borderWidth: '2px' }} />
+                        <span>Generating your personalized Daily Focus Drop...</span>
+                      </div>
                       <Skeleton height="56px" />
                       <Skeleton height="56px" />
                       <Skeleton height="56px" />
+                    </div>
+                  ) : overviewFeed.error ? (
+                    <div style={{ padding: '20px 14px', textAlign: 'center', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                      <p style={{ fontSize: '0.84rem', color: 'var(--danger, #dc2626)', marginBottom: '10px' }}>
+                        {overviewFeed.error}
+                      </p>
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => setOverviewRetryKey((k) => k + 1)}>
+                        Retry
+                      </button>
                     </div>
                   ) : overviewFeed.recommendations.length === 0 ? (
                     <div style={{ padding: '20px 14px', textAlign: 'center', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
@@ -1056,7 +1065,10 @@ export default function Dashboard({ user, career, skills = [], onSkillUpdated, o
                                 {item.skill_name}
                               </span>
                               <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                <Clock size={11} /> {item.video_id ? '12 min video' : '8 min read'}
+                                <Clock size={11} />{' '}
+                                {item.video_id
+                                  ? `${item.estimated_minutes || item.duration_minutes || 12} min video`
+                                  : `${item.estimated_minutes || item.duration_minutes || 8} min read`}
                               </span>
                             </div>
                             <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

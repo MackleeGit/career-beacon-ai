@@ -38,6 +38,7 @@ from app.services.embedding_service import EmbeddingService
 from app.core.database import supabase_client
 from app.core.config import settings
 from app.core.career_fields import CAREER_FIELDS, classify_career_field
+from app.services.adapters import ADAPTER_REGISTRY, get_adapter
 
 logger = logging.getLogger("career_beacon.content_service")
 
@@ -46,14 +47,17 @@ SOURCE_AUTHORITY_WEIGHTS: Dict[str, float] = {
     "owasp": 0.96,
     "osha": 0.97,
     "ecfr": 0.97,
+    "fedreg": 0.93,
+    "mslearn": 0.94,
     "finance": 0.93,
     "youtube": 0.94,
     "structured_tutorial": 0.92,
     "open_textbook": 0.90,
     "clinical_science": 0.95,
     "mdn": 0.95,
-    "arxiv": 0.91,
-    "openalex": 0.86,
+    "arxiv": 0.92,
+    "openalex": 0.90,
+    "crossref": 0.90,
     "wikipedia": 0.60,
 }
 
@@ -313,16 +317,19 @@ def validate_quiz_structure(quizzes: Any, source_evidence_text: str = "") -> Lis
 
 ADAPTER_DISPLAY_LABELS: Dict[str, str] = {
     "youtube": "YouTube Lecture",
+    "mslearn": "Microsoft Learn Docs",
     "structured_tutorial": "Interactive Tutorial",
     "open_textbook": "Open Textbook",
-    "clinical_science": "NCBI / Europe PMC",
+    "clinical_science": "PubMed / Europe PMC",
     "mdn": "MDN Web Docs",
     "arxiv": "arXiv Technical Literature",
     "ecfr": "U.S. Federal Regulation (eCFR)",
+    "fedreg": "U.S. Federal Register",
     "owasp": "OWASP Security Standard",
     "osha": "OSHA Technical Safety Standard",
     "finance": "Accounting & Financial Standard",
-    "openalex": "OpenAlex Academic",
+    "openalex": "OpenAlex Literature",
+    "crossref": "CrossRef Academic Journals",
     "wikipedia": "Reference Overview",
 }
 
@@ -1804,84 +1811,48 @@ NEVER output URLs in `search_query`. Output only clean search keywords.
         field_meta = classify_career_field(career_title, onet_soc_code)
         field_id = field_meta["field_id"]
 
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-            # Build 7-Field domain-aware adapter execution order (100% aligned with RESTRICTED_ADAPTER_DOMAINS)
-            adapter_order = []
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+            # Build 7-Field domain-aware adapter execution order using modular ADAPTER_REGISTRY
             if field_id == "trades_safety" or domain in ("safety_trades", "transportation"):
-                adapter_order.extend([
-                    ("osha", lambda: self._fetch_osha_standards(client, effective_query, career_title, excluded)),
-                    ("ecfr", lambda: self._fetch_ecfr_regulations(client, effective_query, career_title, excluded)),
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="trades_safety")),
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["ecfr", "fedreg", "youtube", "openalex"]
             elif field_id == "healthcare" or domain == "health":
-                adapter_order.extend([
-                    ("clinical_science", lambda: self._fetch_clinical_and_science(client, effective_query, career_title, excluded)),
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="healthcare")),
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                    ("ecfr", lambda: self._fetch_ecfr_regulations(client, effective_query, career_title, excluded)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["clinical_science", "fedreg", "youtube", "openalex"]
             elif field_id == "engineering" or domain == "engineering":
-                adapter_order.extend([
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="engineering")),
-                    ("osha", lambda: self._fetch_osha_standards(client, effective_query, career_title, excluded)),
-                    ("ecfr", lambda: self._fetch_ecfr_regulations(client, effective_query, career_title, excluded)),
-                    ("arxiv", lambda: self._fetch_arxiv_technical(client, effective_query, career_title, excluded)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["arxiv", "mslearn", "ecfr", "openalex", "crossref", "youtube"]
             elif field_id == "finance" or domain == "finance":
-                adapter_order.extend([
-                    ("finance", lambda: self._fetch_finance_knowledge(client, effective_query, career_title, excluded)),
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="finance")),
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                    ("ecfr", lambda: self._fetch_ecfr_regulations(client, effective_query, career_title, excluded)),
-                    ("arxiv", lambda: self._fetch_arxiv_technical(client, effective_query, career_title, excluded)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["ecfr", "fedreg", "openalex", "crossref", "mslearn", "youtube"]
             elif field_id == "science" or domain == "science":
-                adapter_order.extend([
-                    ("clinical_science", lambda: self._fetch_clinical_and_science(client, effective_query, career_title, excluded)),
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="science")),
-                    ("arxiv", lambda: self._fetch_arxiv_technical(client, effective_query, career_title, excluded)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["clinical_science", "arxiv", "openalex", "crossref", "youtube"]
             elif field_id == "tech" or domain in ("tech", "security"):
                 if domain == "security":
-                    adapter_order.extend([
-                        ("owasp", lambda: self._fetch_owasp_cheatsheet(client, effective_query, career_title, excluded)),
-                        ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="tech")),
-                        ("mdn", lambda: self._fetch_mdn_docs(client, effective_query, category, career_title, excluded)),
-                        ("structured_tutorial", lambda: self._fetch_structured_tutorial(client, effective_query, category, excluded, career_title=career_title)),
-                        ("arxiv", lambda: self._fetch_arxiv_technical(client, effective_query, career_title, excluded)),
-                        ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                    ])
+                    ordered_names = ["owasp", "mdn", "mslearn", "youtube", "arxiv", "openalex"]
                 else:
-                    adapter_order.extend([
-                        ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="tech")),
-                        ("mdn", lambda: self._fetch_mdn_docs(client, effective_query, category, career_title, excluded)),
-                        ("structured_tutorial", lambda: self._fetch_structured_tutorial(client, effective_query, category, excluded, career_title=career_title)),
-                        ("owasp", lambda: self._fetch_owasp_cheatsheet(client, effective_query, career_title, excluded)),
-                        ("arxiv", lambda: self._fetch_arxiv_technical(client, effective_query, career_title, excluded)),
-                        ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                        ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                    ])
+                    ordered_names = ["mdn", "mslearn", "owasp", "youtube", "arxiv", "openalex"]
             else:
                 # Field 6 (`business_ops`): Operations, Management, Legal & Digital Media
-                adapter_order.extend([
-                    ("youtube", lambda: self._fetch_youtube_lecture(client, effective_query, career_title, excluded, field_id="business_ops")),
-                    ("open_textbook", lambda: self._fetch_open_textbook(client, effective_query, career_title, excluded)),
-                    ("structured_tutorial", lambda: self._fetch_structured_tutorial(client, effective_query, category, excluded, career_title=career_title)),
-                    ("openalex", lambda: self._fetch_openalex_chapter(client, effective_query, career_title, excluded)),
-                ])
+                ordered_names = ["crossref", "openalex", "mslearn", "fedreg", "youtube"]
 
-            # If caller requested specific preferred adapters (e.g., Mixer diversity), move them to front
+            # If caller requested specific preferred adapters, prioritize them while preserving domain safety
             if preferred_adapters:
-                pref_set = set(preferred_adapters)
-                adapter_order.sort(key=lambda pair: 0 if pair[0] in pref_set else 1)
+                # Map legacy alias 'structured_tutorial' -> 'mslearn', 'osha' -> 'ecfr', 'finance' -> 'openalex'
+                alias_map = {"structured_tutorial": "mslearn", "osha": "ecfr", "finance": "openalex", "open_textbook": "openalex"}
+                pref_set = {alias_map.get(p, p) for p in preferred_adapters}
+                ordered_names.sort(key=lambda n: 0 if n in pref_set else 1)
+
+            adapter_order = []
+            for name in ordered_names:
+                adapter = get_adapter(name)
+                if adapter:
+                    adapter_order.append((
+                        name,
+                        lambda ad=adapter: ad.fetch(
+                            client,
+                            effective_query,
+                            career_title=career_title,
+                            excluded_urls=excluded,
+                            field_id=field_id,
+                        ),
+                    ))
 
             # Execute adapters in concurrent 2-adapter waves for fast, non-blocking source discovery
             for wave_idx in range(0, len(adapter_order), 2):
@@ -1892,9 +1863,7 @@ NEVER output URLs in `search_query`. Output only clean search keywords.
                 )
                 for res in results:
                     if isinstance(res, dict) and res.get("source_url"):
-                        # If YouTube lecture has short description (< 800 chars, e.g. transcripts blocked),
-                        # augment with a written companion textbook / tutorial / documentation source
-                        # so downstream lesson atomization and 5-quiz checkpoints have deep pedagogical grounding.
+                        # If YouTube lecture has short description (< 800 chars), augment with a written companion source
                         if res.get("source_adapter") == "youtube" and len(res.get("raw_text", "")) < 800:
                             for name, fn in adapter_order:
                                 if name != "youtube":
@@ -1913,12 +1882,7 @@ NEVER output URLs in `search_query`. Output only clean search keywords.
                                         logger.debug(f"Companion augmentation notice: {ce}")
                         return res
 
-            # Last resort: Wikipedia fallback
-            wiki_res = await self._fetch_wikipedia_fallback(client, effective_query, excluded, career_title=career_title)
-            if wiki_res:
-                return wiki_res
-
-        logger.warning(f"No suitable learning source found across instructional adapters for '{effective_query}'.")
+        logger.warning(f"No suitable learning source found across modular adapters for '{effective_query}'.")
         return None
 
     # -----------------------------------------------------------------------
@@ -1959,6 +1923,11 @@ NEVER output URLs in `search_query`. Output only clean search keywords.
         field_meta = classify_career_field(career_title, raw_item.get("onet_soc_code"))
         field_label = field_meta["label"]
         field_directive = field_meta["extraction_directive"]
+        adapter_obj = get_adapter(raw_item.get("source_adapter") or "")
+        adapter_directive = (
+            f"\nAdapter Extraction Focus ({adapter_obj.config.display_label}):\n{adapter_obj.config.prompt_directive}\n"
+            if adapter_obj and adapter_obj.config.prompt_directive else ""
+        )
 
         # Select the most semantically relevant windows from long sources (instead of truncating at 3,200 chars)
         selected_evidence = await self.select_relevant_source_windows(
@@ -1991,7 +1960,7 @@ Source: {source}
 {subtopic_block}{dedup_block}
 Field Pedagogical Directive:
 {field_directive}
-
+{adapter_directive}
 Raw Source Evidence (Strict Ground Truth — All Lesson Content & Quiz Answers MUST Derive From This Text):
 ---
 {selected_evidence}
@@ -1999,9 +1968,9 @@ Raw Source Evidence (Strict Ground Truth — All Lesson Content & Quiz Answers M
 
 Task:
 STEP 1 — PEDAGOGICAL REGARD & RELEVANCE AUDIT:
-Evaluate whether the Raw Source Evidence teaches genuine, accurate instructional concepts or procedures relevant to "{skill_name}" (or the target sub-topic) for a {career_title}.
-Accept (`"accepted": true`) authoritative guides, technical docs, tutorials, or transcripts that teach concrete concepts or practices for "{skill_name}"—even if the excerpt covers only a subset of the Focus Emphasis Guidance above.
-ONLY return `"accepted": false` (with `"rejection_reason"`) if the Raw Source Evidence is: (a) a shallow navigation stub / table of contents / link dump / marketing pitch with almost no teaching content, OR (b) topically unrelated to "{skill_name}" (e.g., an unrelated framework, animal/object, or wrong domain).
+Evaluate whether the Raw Source Evidence teaches genuine, accurate instructional concepts or procedures relevant to "{skill_name}" for a {career_title}.
+Accept (`"accepted": true`) authoritative guides, technical docs, academic abstracts, regulatory rules, tutorials, or lectures that teach concrete concepts or practices for "{skill_name}"—do NOT reject a substantive source merely because it covers only part of the Target Sub-Topic Focus or omits a specific equation/derivation from Focus Emphasis Guidance.
+ONLY return `"accepted": false` (with `"rejection_reason"`) if the Raw Source Evidence is: (a) a shallow navigation stub / table of contents / link dump / marketing pitch with almost no teaching content, OR (b) topically unrelated to "{skill_name}" (e.g., an unrelated field, animal/object, or completely wrong domain).
 
 STEP 2 — SELF-CONTAINED LESSON & QUIZ SYNTHESIS (if accepted=true):
 Transform this primary source evidence into a self-contained micro-learning lesson for Career Beacon:
@@ -2029,6 +1998,7 @@ You must return a valid JSON object matching this schema:
   "practice_scenario": "In day-to-day work, when a professional encounters...",
   "summary_bullets": "• First key concept...\\n• Second key concept...\\n• Third key concept...",
   "difficulty_level": 2,
+  "domain_tags": ["tech"],
   "quizzes": [
     {
       "question": "Clear and unambiguous question string grounded in the source text",
@@ -2043,6 +2013,7 @@ Rules:
 - When "accepted": true, 'quizzes' MUST contain EXACTLY 5 distinct questions with 4 distinct options each.
 - 'answer' MUST be character-for-character identical to one of the 4 items in 'options'.
 - 'summary_bullets' MUST contain 3 distinct bullet points starting with '• '.
+- 'domain_tags' MUST be 1 to 3 strings chosen ONLY from: ["tech", "engineering", "healthcare", "science", "finance", "business_ops", "trades_safety"].
 """
 
         try:
@@ -2124,6 +2095,15 @@ Rules:
         trust_score = raw_item.get("trust_score") or get_source_trust_score(source)
         source_adapter = raw_item.get("source_adapter") or classify_source_adapter(source_url, source)
 
+        raw_domain_tags = ai_data.get("domain_tags")
+        valid_field_ids = set(CAREER_FIELDS.keys())
+        domain_tags = (
+            [t for t in raw_domain_tags if isinstance(t, str) and t in valid_field_ids][:3]
+            if isinstance(raw_domain_tags, list) else []
+        )
+        if field_meta["field_id"] not in domain_tags:
+            domain_tags.insert(0, field_meta["field_id"])
+
         content_meta = {
             "summary_bullets": summary_bullets,
             "concept_overview": concept_overview,
@@ -2141,6 +2121,7 @@ Rules:
             "career_title": career_title,
             "field_id": field_meta["field_id"],
             "field_label": field_label,
+            "domain_tags": domain_tags,
             "source_url": source_url,
         }
 

@@ -13,8 +13,6 @@ import json
 import uuid
 import logging
 import asyncio
-import tempfile
-import threading
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from app.core.database import supabase_client
@@ -32,10 +30,6 @@ logger = logging.getLogger("career_beacon.daily_drop_service")
 DAILY_DROP_SIZE = 3
 RESERVE_DROP_SIZE = 3
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-DAILY_SPRINTS_FILE = os.path.join(DATA_DIR, "daily_sprints.json")
-STREAKS_FILE = os.path.join(DATA_DIR, "user_streaks.json")
-
 
 def _now_utc() -> datetime:
     return datetime.now(timezone.utc)
@@ -45,42 +39,8 @@ def _today_str() -> str:
     return _now_utc().strftime("%Y-%m-%d")
 
 
-_DAILY_DROP_IO_LOCK = threading.RLock()
-
-
-def _load_json_file(file_path: str) -> List[Dict[str, Any]]:
-    with _DAILY_DROP_IO_LOCK:
-        if not os.path.exists(file_path):
-            return []
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data if isinstance(data, list) else []
-        except Exception as e:
-            logger.error(f"Error loading {file_path}: {e}")
-            return []
-
-
-def _save_json_file(file_path: str, data: Any) -> None:
-    os.makedirs(os.path.dirname(file_path), exist_ok=True)
-    with _DAILY_DROP_IO_LOCK:
-        fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(file_path), suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-            os.replace(tmp_path, file_path)
-        except Exception as e:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-            logger.error(f"Error saving {file_path}: {e}")
-
-
 class DailyDropService:
     def __init__(self):
-        os.makedirs(DATA_DIR, exist_ok=True)
         self.rec_service = RecommendationService()
         self._user_locks: Dict[str, asyncio.Lock] = {}
 
@@ -92,7 +52,7 @@ class DailyDropService:
         return lock
 
     # -------------------------------------------------------------------------
-    # 0. Supabase + Local JSON Dual-Layer Persistence Helpers
+    # 0. Supabase Persistence Helpers
     # -------------------------------------------------------------------------
 
     def _get_sprint_record(self, user_id: str, sprint_date: str) -> Optional[Dict[str, Any]]:
@@ -108,16 +68,8 @@ class DailyDropService:
             if res.data and isinstance(res.data[0].get("payload"), dict):
                 return res.data[0]["payload"]
         except Exception as e:
-            logger.debug(f"Supabase daily_drops read fallback: {e}")
-
-        sprints = _load_json_file(DAILY_SPRINTS_FILE)
-        local = next(
-            (s for s in sprints if s.get("user_id") == user_id and s.get("sprint_date") == sprint_date),
-            None,
-        )
-        if local:
-            self._save_sprint_record(local)
-        return local
+            logger.error(f"Supabase daily_drops read error: {e}")
+        return None
 
     def _save_sprint_record(self, drop_record: Dict[str, Any]) -> None:
         user_id = drop_record.get("user_id")
@@ -125,33 +77,18 @@ class DailyDropService:
         if not user_id or not sprint_date:
             return
 
-        try:
-            supabase_client.table("daily_drops").upsert(
-                {
-                    "user_id": user_id,
-                    "drop_date": sprint_date,
-                    "status": "completed" if drop_record.get("is_completed") else "in_progress",
-                    "payload": drop_record,
-                },
-                on_conflict="user_id,drop_date",
-            ).execute()
-        except Exception as e:
-            logger.debug(f"Supabase daily_drops save fallback: {e}")
-
-        sprints = _load_json_file(DAILY_SPRINTS_FILE)
-        sprints = [s for s in sprints if not (s.get("user_id") == user_id and s.get("sprint_date") == sprint_date)]
-        sprints.append(drop_record)
-        _save_json_file(DAILY_SPRINTS_FILE, sprints)
+        supabase_client.table("daily_drops").upsert(
+            {
+                "user_id": user_id,
+                "drop_date": sprint_date,
+                "status": "completed" if drop_record.get("is_completed") else "in_progress",
+                "payload": drop_record,
+            },
+            on_conflict="user_id,drop_date",
+        ).execute()
 
     def _delete_sprint_record(self, user_id: str, sprint_date: str) -> None:
-        try:
-            supabase_client.table("daily_drops").delete().eq("user_id", user_id).eq("drop_date", sprint_date).execute()
-        except Exception as e:
-            logger.debug(f"Supabase daily_drops delete fallback: {e}")
-
-        sprints = _load_json_file(DAILY_SPRINTS_FILE)
-        sprints = [s for s in sprints if not (s.get("user_id") == user_id and s.get("sprint_date") == sprint_date)]
-        _save_json_file(DAILY_SPRINTS_FILE, sprints)
+        supabase_client.table("daily_drops").delete().eq("user_id", user_id).eq("drop_date", sprint_date).execute()
 
     # -------------------------------------------------------------------------
     # 1. Streak Management
@@ -172,11 +109,7 @@ class DailyDropService:
                     "last_active_date": str(raw_last)[:10] if raw_last else None,
                 }
         except Exception as e:
-            logger.debug(f"Supabase user_streaks read fallback: {e}")
-
-        if not user_streak:
-            streaks = _load_json_file(STREAKS_FILE)
-            user_streak = next((s for s in streaks if s.get("user_id") == user_id), None)
+            logger.error(f"Supabase user_streaks read error: {e}")
 
         if not user_streak:
             return {
@@ -234,29 +167,16 @@ class DailyDropService:
             "completed_today": True,
         }
 
-        try:
-            supabase_client.table("user_streaks").upsert(
-                {
-                    "user_id": user_id,
-                    "current_streak": new_current,
-                    "longest_streak": new_longest,
-                    "last_activity_date": today,
-                    "updated_at": _now_utc().isoformat(),
-                },
-                on_conflict="user_id",
-            ).execute()
-        except Exception as e:
-            logger.debug(f"Supabase user_streaks upsert fallback: {e}")
-
-        streaks = _load_json_file(STREAKS_FILE)
-        streaks = [s for s in streaks if s.get("user_id") != user_id]
-        streaks.append({
-            "user_id": user_id,
-            "current_streak": new_current,
-            "longest_streak": new_longest,
-            "last_active_date": today,
-        })
-        _save_json_file(STREAKS_FILE, streaks)
+        supabase_client.table("user_streaks").upsert(
+            {
+                "user_id": user_id,
+                "current_streak": new_current,
+                "longest_streak": new_longest,
+                "last_activity_date": today,
+                "updated_at": _now_utc().isoformat(),
+            },
+            on_conflict="user_id",
+        ).execute()
         return user_streak
 
     # -------------------------------------------------------------------------
@@ -453,10 +373,12 @@ class DailyDropService:
                     if len(reserve_ids) >= DAILY_DROP_SIZE:
                         break
 
-        if reserve_ids:
-            existing["active_lesson_ids"] = reserve_ids[:DAILY_DROP_SIZE]
-            existing["lesson_ids"] = reserve_ids[:DAILY_DROP_SIZE]
-            self.rec_service.history_service.record_impressions(user_id, existing["lesson_ids"])
+        if not reserve_ids:
+            raise ValueError("No additional reserve lessons are currently available for this domain.")
+
+        existing["active_lesson_ids"] = reserve_ids[:DAILY_DROP_SIZE]
+        existing["lesson_ids"] = reserve_ids[:DAILY_DROP_SIZE]
+        self.rec_service.history_service.record_impressions(user_id, existing["lesson_ids"])
 
         existing["rerolls_used"] = 1
         existing["passed_lesson_ids"] = []
@@ -563,19 +485,22 @@ class DailyDropService:
                     "tier": tier,
                 })
 
-        # Self-healing: if user is missing essential career skills, auto-enroll them
+        # Self-healing: ONLY auto-enroll when the learner has 0 skills in user_skills
+        # (never override skills explicitly chosen/unchecked by the learner during onboarding).
         enrolled_ids = {s["id"] for s in skills}
-        missing_essential_ids = [
-            sid for sid, meta in career_skills_map.items()
-            if meta.get("importance") == "essential" and sid not in enrolled_ids
-        ]
-        if not missing_essential_ids and not enrolled_ids and career_skills_map:
-            sorted_career_skills = sorted(
-                career_skills_map.items(),
-                key=lambda pair: pair[1].get("importance_score") or 0.0,
-                reverse=True
-            )
-            missing_essential_ids = [sid for sid, _ in sorted_career_skills[:5]]
+        missing_essential_ids = []
+        if not enrolled_ids and career_skills_map:
+            missing_essential_ids = [
+                sid for sid, meta in career_skills_map.items()
+                if meta.get("importance") == "essential"
+            ]
+            if not missing_essential_ids:
+                sorted_career_skills = sorted(
+                    career_skills_map.items(),
+                    key=lambda pair: pair[1].get("importance_score") or 0.0,
+                    reverse=True
+                )
+                missing_essential_ids = [sid for sid, _ in sorted_career_skills[:5]]
 
         if missing_essential_ids:
             try:
@@ -599,14 +524,23 @@ class DailyDropService:
                 logger.warning(f"Auto-backfill essential skills in daily drop notice: {e}")
 
         # 2B. Adaptive Daily Rotation & Multi-Skill Priority Ordering
-        sprints = _load_json_file(DAILY_SPRINTS_FILE)
-        past_sprints = [s for s in sprints if s.get("user_id") == user_id]
-        past_sprints.sort(key=lambda s: s.get("sprint_date", ""), reverse=True)
-        recent_focused_skill_ids = [
-            s.get("target_skill_id")
-            for s in past_sprints[:5]
-            if s.get("target_skill_id")
-        ]
+        recent_focused_skill_ids = []
+        try:
+            past_res = (
+                supabase_client.table("daily_drops")
+                .select("drop_date, payload")
+                .eq("user_id", user_id)
+                .order("drop_date", desc=True)
+                .limit(5)
+                .execute()
+            )
+            recent_focused_skill_ids = [
+                (row.get("payload") or {}).get("target_skill_id")
+                for row in (past_res.data or [])
+                if isinstance(row.get("payload"), dict) and row["payload"].get("target_skill_id")
+            ]
+        except Exception as e:
+            logger.debug(f"Could not fetch past sprints for rotation: {e}")
 
         def rotation_priority(s):
             recency_penalty = 0

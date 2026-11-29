@@ -618,13 +618,13 @@ export default function Recommendations({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {feedSubTab === 'daily' && (
+            {import.meta.env.DEV && feedSubTab === 'daily' && (
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={handleTriggerDailyWorker}
                 disabled={runningWorker || loadingDailyDrop}
-                title="Force-run the Daily Drop curation worker (curates fresh primary + reserve lessons and resets daily shuffle)"
+                title="Dev-only: Force-run the Daily Drop curation worker"
               >
                 <RotateCcw size={13} />
                 <span>{runningWorker ? 'Running Worker...' : 'Run Daily Drop Worker'}</span>
@@ -637,7 +637,7 @@ export default function Recommendations({
                 className="btn btn--secondary btn--sm"
                 onClick={handleRerollDailyDrop}
                 disabled={rerollingDrop || runningWorker}
-                title="Swap to your 5-lesson reserve set (1 free shuffle per day)"
+                title="Swap to your 3-lesson reserve set (1 free shuffle per day)"
               >
                 <Shuffle size={13} />
                 <span>{rerollingDrop ? 'Shuffling...' : 'Shuffle Drop (1 left today)'}</span>

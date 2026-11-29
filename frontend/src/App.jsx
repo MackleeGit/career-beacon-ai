@@ -7,7 +7,7 @@ import Login from './pages/Login';
 import LearnerOnboarding from './pages/LearnerOnboarding';
 import MentorOnboarding from './pages/MentorOnboarding';
 import MentorDashboard from './pages/MentorDashboard';
-import Dashboard from './pages/Dashboard';
+import LearnerDashboard from './pages/LearnerDashboard';
 import AdminPortal from './pages/AdminPortal';
 import { AlertTriangle, Compass, CheckCircle2, RefreshCw } from './components/Icons';
 
@@ -30,6 +30,7 @@ export default function App() {
   // Track recovery mode in ref to immediately block any async bootstrap race condition
   const isRecoveryRef = useRef(checkIsRecoveryUrl());
   const bootstrappedUserIdRef = useRef(null);
+  const [bootError, setBootError] = useState(null);
   const [isRecovery, setIsRecovery] = useState(checkIsRecoveryUrl());
   const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
   const [showOnlineToast, setShowOnlineToast] = useState(false);
@@ -109,22 +110,15 @@ export default function App() {
 
       bootstrappedUserIdRef.current = session.user.id;
       setUser(session.user);
+      setBootError(null);
       setAppState('loading');
 
       try {
-        // Fetch profile for role-based routing (learner vs mentor)
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .maybeSingle();
-
-        // Cross-reference mentors table directly as the definitive source of truth
-        const { data: mentorData } = await supabase
-          .from('mentors')
-          .select('id, profile_id, bio, expertise')
-          .eq('profile_id', session.user.id)
-          .maybeSingle();
+        // Fetch profile and mentor record in parallel
+        const [{ data: profile }, { data: mentorData }] = await Promise.all([
+          supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle(),
+          supabase.from('mentors').select('id, profile_id, bio, expertise').eq('profile_id', session.user.id).maybeSingle(),
+        ]);
 
         const userEmail = (session.user?.email || '').toLowerCase();
         const rawRole = session.user?.user_metadata?.role || profile?.role;
@@ -180,8 +174,8 @@ export default function App() {
         }
         console.error('Failed to resolve user routing:', err);
         bootstrappedUserIdRef.current = null;
-        const fallbackRole = session.user?.user_metadata?.role || 'learner';
-        setAppState(fallbackRole === 'mentor' ? 'mentor_onboarding' : 'onboarding');
+        setBootError(err?.message || 'Unable to connect to Career Beacon services.');
+        setAppState('boot_error');
       }
     };
 
@@ -272,6 +266,46 @@ export default function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 500 }}>
             <div className="spinner" />
             <span>Loading Career Beacon workspace...</span>
+          </div>
+        </div>
+      );
+    }
+
+    // 1b. Boot Error View (never dump an already-onboarded user into onboarding on transient network failure)
+    if (appState === 'boot_error') {
+      return (
+        <div
+          style={{
+            minHeight: '100svh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexDirection: 'column',
+            gap: '14px',
+            padding: '24px',
+            background: 'var(--background)',
+            textAlign: 'center',
+          }}
+        >
+          <AlertTriangle size={32} style={{ color: 'var(--warning, #d97706)' }} />
+          <h2 style={{ fontSize: '1.15rem' }}>Unable to load your workspace</h2>
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', maxWidth: '420px' }}>
+            {bootError || 'The backend service may still be waking up. Please retry in a moment.'}
+          </p>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => window.location.reload()}>
+              Retry Connection
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={async () => {
+                await supabase.auth.signOut();
+                setAppState('landing');
+              }}
+            >
+              Sign Out
+            </button>
           </div>
         </div>
       );
@@ -378,7 +412,7 @@ export default function App() {
     }
 
     return (
-      <Dashboard
+      <LearnerDashboard
         key={user?.id || 'learner'}
         user={user}
         userProfile={userProfile}

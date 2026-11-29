@@ -66,6 +66,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
   const [pulsePosts, setPulsePosts] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [showLogoutToast, setShowLogoutToast] = useState(false);
 
@@ -161,6 +162,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
 
   const loadWorkspace = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [profRes, connRes, qRes, pulseRes, sessRes] = await Promise.all([
         getMyMentorProfile(),
@@ -198,6 +200,8 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
       setSessions(sessRes.sessions || []);
     } catch (err) {
       console.error('Failed to load mentor dashboard:', err);
+      setLoadError(err?.message || 'Failed to load mentor workspace.');
+      setToastMessage('Failed to load mentor workspace. Please refresh the page.');
     } finally {
       setLoading(false);
     }
@@ -207,6 +211,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
     loadWorkspace();
     let isMounted = true;
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const [connRes, sessRes] = await Promise.all([
           getMentorshipConnections('mentor'),
@@ -217,7 +222,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
           setSessions(sessRes.sessions || []);
         }
       } catch {}
-    }, 8000);
+    }, 5000);
     return () => {
       isMounted = false;
       clearInterval(interval);
@@ -235,7 +240,9 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
         .catch(() => {});
     };
     fetchMsgs();
-    const interval = setInterval(fetchMsgs, 4000);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) fetchMsgs();
+    }, 2000);
     return () => {
       isMounted = false;
       clearInterval(interval);
@@ -288,8 +295,8 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
     try {
       await flagContentItem(itemType, itemId, snippet, context, 'Flagged by mentor for moderator review');
       setToastMessage('Report submitted. Content flagged for administrator review.');
-    } catch {
-      setToastMessage('Report submitted to moderation.');
+    } catch (err) {
+      setToastMessage(err.message || 'Failed to submit report. Please try again.');
     }
   };
 
@@ -728,6 +735,15 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
 
           {loading ? (
             <MentorCardSkeleton />
+          ) : loadError && !mentorProfile ? (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <AlertTriangle size={28} style={{ color: 'var(--warning, #d97706)', margin: '0 auto 10px' }} />
+              <h3 style={{ fontSize: '1.05rem', marginBottom: '6px' }}>Unable to load mentor workspace</h3>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '16px' }}>{loadError}</p>
+              <button type="button" className="btn btn--primary btn--sm" onClick={loadWorkspace}>
+                Retry
+              </button>
+            </div>
           ) : (
             <>
               {/* TAB 1: ROSTER & REQUESTS */}

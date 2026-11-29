@@ -130,21 +130,14 @@ class MentorshipService:
                 data = {}
 
             changed = False
-            if "mentors" not in data or not data["mentors"]:
-                data["mentors"] = list(SEEDED_MENTORS)
+            if "mentors" not in data:
+                data["mentors"] = []
                 changed = True
-            else:
-                existing_mentor_ids = {m["mentor_id"] for m in data["mentors"]}
-                for sm in SEEDED_MENTORS:
-                    if sm["mentor_id"] not in existing_mentor_ids:
-                        data["mentors"].append(sm)
-                        existing_mentor_ids.add(sm["mentor_id"])
-                        changed = True
-            if "pulse_posts" not in data or not data["pulse_posts"]:
-                data["pulse_posts"] = list(SEEDED_PULSE_POSTS)
+            if "pulse_posts" not in data:
+                data["pulse_posts"] = []
                 changed = True
-            if "questions" not in data or not data["questions"]:
-                data["questions"] = list(SEEDED_QUESTIONS)
+            if "questions" not in data:
+                data["questions"] = []
                 changed = True
             for k in ("connections", "messages", "sessions"):
                 if k not in data:
@@ -293,6 +286,19 @@ class MentorshipService:
             store["mentors"].insert(0, record)
 
         self._save_store(store)
+        try:
+            supabase_client.table("mentors").update({
+                "primary_domain": primary_domain,
+                "headline": headline,
+                "bio": bio,
+                "expertise_skills": expertise_skills,
+                "weekly_hours": weekly_hours,
+                "available_days": available_days or ["Tue", "Thu"],
+                "preferred_time_window": preferred_time_window or "Evening",
+                "max_mentees": max_mentees,
+            }).eq("profile_id", mentor_id).execute()
+        except Exception as db_err:
+            logger.debug(f"[MentorshipService] Supabase mentors rich sync notice: {db_err}")
         return {k: v for k, v in record.items() if k not in ("mentor_vector", "domain_vector", "skills_vector")}
 
     async def get_all_mentors(self) -> List[Dict[str, Any]]:
@@ -305,9 +311,13 @@ class MentorshipService:
             self._last_mentor_db_sync = now_ts
             try:
                 db_mentors = supabase_client.table("mentors").select("*").execute()
+                valid_db_ids = {row["profile_id"] for row in (db_mentors.data or []) if row.get("profile_id")}
+                before_len = len(store["mentors"])
+                store["mentors"] = [m for m in store["mentors"] if m.get("mentor_id") in valid_db_ids]
+                pruned = len(store["mentors"]) != before_len
                 known_ids = {m["mentor_id"] for m in store["mentors"]}
                 new_mentor_rows = [row for row in (db_mentors.data or []) if row.get("profile_id") and row["profile_id"] not in known_ids]
-                if new_mentor_rows:
+                if new_mentor_rows or pruned:
                     new_ids = [r["profile_id"] for r in new_mentor_rows]
                     prof_res = (
                         supabase_client.table("profiles")
@@ -323,7 +333,7 @@ class MentorshipService:
                         parts = [p.strip() for p in exp_raw.split("|") if p.strip()]
                         p_domain = parts[0] if len(parts) >= 1 else "Software Architecture & Full-Stack"
                         p_headline = parts[1] if len(parts) >= 2 else "Verified Career Mentor"
-                        p_skills = (
+                        p_skills = row.get("expertise_skills") or (
                             [s.strip() for s in parts[2].split(",") if s.strip()]
                             if len(parts) >= 3
                             else []
@@ -331,14 +341,14 @@ class MentorshipService:
                         store["mentors"].append({
                             "mentor_id": mid,
                             "full_name": p_data.get("full_name") or "Verified Mentor",
-                            "primary_domain": p_domain,
-                            "headline": p_headline,
+                            "primary_domain": row.get("primary_domain") or p_domain,
+                            "headline": row.get("headline") or p_headline,
                             "bio": row.get("bio") or p_data.get("bio") or "",
                             "expertise_skills": p_skills,
-                            "weekly_hours": 4,
-                            "available_days": ["Tue", "Thu"],
-                            "preferred_time_window": "Evening",
-                            "max_mentees": 5,
+                            "weekly_hours": int(row.get("weekly_hours") or 4),
+                            "available_days": row.get("available_days") or ["Tue", "Thu"],
+                            "preferred_time_window": row.get("preferred_time_window") or "Evening",
+                            "max_mentees": int(row.get("max_mentees") or 5),
                             "active_mentees_count": 0,
                             "verified_sessions_count": int(row.get("rating_count") or 1),
                             "avg_rating": float(row.get("rating_avg") or 5.0),
@@ -898,9 +908,6 @@ class MentorshipService:
     def get_mentor_connections(self, mentor_id: str) -> List[Dict[str, Any]]:
         store = self._ensure_store()
         direct = [c for c in store["connections"] if c["mentor_id"] == mentor_id]
-        seeded_ids = {m["mentor_id"] for m in SEEDED_MENTORS}
-        if not direct and mentor_id not in seeded_ids:
-            direct = [c for c in store["connections"] if c["mentor_id"] in seeded_ids]
 
         result = []
         for c in direct:
@@ -919,6 +926,11 @@ class MentorshipService:
 
     def get_messages(self, connection_id: str, user_id: str) -> List[Dict[str, Any]]:
         store = self._ensure_store()
+        conn = next((c for c in store.get("connections", []) if c["id"] == connection_id), None)
+        if not conn:
+            raise ValueError("Connection not found.")
+        if user_id not in (conn.get("learner_id"), conn.get("mentor_id")):
+            raise ValueError("Forbidden: You are not a participant in this mentorship connection.")
         changed = False
         conn_msgs = []
         for m in store.get("messages", []):
@@ -958,6 +970,8 @@ class MentorshipService:
         conn = next((c for c in store["connections"] if c["id"] == connection_id), None)
         if not conn:
             raise ValueError("Connection not found.")
+        if sender_id not in (conn.get("learner_id"), conn.get("mentor_id")):
+            raise ValueError("Forbidden: You are not a participant in this mentorship connection.")
         if conn["status"] != "accepted":
             raise ValueError("Connection must be accepted before sending direct messages.")
 

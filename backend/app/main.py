@@ -96,15 +96,17 @@ async def start_autonomous_maintenance_worker():
          learners so every learner's Daily Focus Drop is pre-computed and fresh.
     """
     import asyncio
-    from datetime import datetime, timezone
+    from datetime import datetime, timezone, timedelta
 
     async def _maintenance_loop():
+        from app.services.ingestion_worker import ingestion_worker_service
+        ingestion_worker_service.set_next_run_at(
+            (datetime.now(timezone.utc) + timedelta(seconds=300)).isoformat()
+        )
         await asyncio.sleep(300)  # Wait 5 minutes after startup before first background cycle
         last_daily_drop_date = None
         while True:
             try:
-                from app.services.ingestion_worker import ingestion_worker_service
-
                 # 1. Paced Commit-Ledger-Rotated Skill Ingestion Sweep (every 4h cycle)
                 print("[autonomous-worker] Starting paced 4-hour skill ingestion rotation...")
                 ing_res = await ingestion_worker_service.run_nightly_batch(
@@ -112,11 +114,13 @@ async def start_autonomous_maintenance_worker():
                     target_lessons_per_skill=3,
                     force_all=False,
                     inter_attempt_delay_sec=15.0,
+                    trigger_source="autonomous_4h",
                 )
                 print(
                     f"[autonomous-worker] Ingestion rotation completed: "
                     f"{ing_res.get('seeded_count', 0)} lesson(s) committed, "
-                    f"{ing_res.get('rejected_count', 0)} rejected."
+                    f"{ing_res.get('rejected_count', 0)} rejected, "
+                    f"{ing_res.get('crashed_count', 0)} crashed."
                 )
 
                 # 2. Daily Drop Personalization Batch (once per UTC day)
@@ -132,6 +136,9 @@ async def start_autonomous_maintenance_worker():
             except Exception as e:
                 print(f"[autonomous-worker] Maintenance loop notice: {e}")
 
+            ingestion_worker_service.set_next_run_at(
+                (datetime.now(timezone.utc) + timedelta(seconds=14400)).isoformat()
+            )
             await asyncio.sleep(14400)  # 4-hour break between paced ingestion cycles
 
     asyncio.create_task(_maintenance_loop())

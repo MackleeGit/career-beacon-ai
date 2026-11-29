@@ -16,8 +16,8 @@ import json
 import uuid
 import logging
 import asyncio
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional
+from datetime import datetime, timezone, timedelta
+from typing import Dict, Any, List, Optional, Callable
 
 from app.core.database import supabase_client
 from app.services.content_service import ContentService
@@ -29,13 +29,19 @@ logger = logging.getLogger("career_beacon.ingestion_worker")
 
 class IngestionTelemetryCollector:
     """Collects timestamped execution telemetry for Admin UI streaming."""
-    def __init__(self):
+    def __init__(self, on_emit: Optional[Callable[[str], None]] = None):
         self.logs: List[str] = []
+        self._on_emit = on_emit
 
     def emit(self, message: str) -> None:
-        ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
+        ts = datetime.now().strftime("%H:%M:%S")
         entry = f"[{ts}] {message}"
         self.logs.append(entry)
+        if self._on_emit:
+            try:
+                self._on_emit(entry)
+            except Exception:
+                pass
         logger.info(entry)
 
 
@@ -43,6 +49,72 @@ class IngestionWorkerService:
     def __init__(self):
         self.content_service = ContentService()
         self.daily_drop_service = DailyDropService()
+        self.worker_state: Dict[str, Any] = {
+            "status": "idle",
+            "trigger": "autonomous_4h",
+            "started_at": None,
+            "finished_at": None,
+            "duration_seconds": None,
+            "next_run_at": None,
+            "cadence": {
+                "interval_seconds": 14400,
+                "boot_grace_seconds": 300,
+                "max_skills": 4,
+                "target_lessons_per_skill": 3,
+                "inter_attempt_delay_sec": 15.0,
+                "attempt_timeout_sec": 90.0,
+            },
+            "current_skill": None,
+            "current_career": None,
+            "skill_index": 0,
+            "total_skills": 0,
+            "current_attempt": 0,
+            "max_attempts": 0,
+            "counters": {"seeded": 0, "rejected": 0, "crashed": 0},
+            "last_commit": None,
+            "last_error": None,
+            "logs": [],
+        }
+
+    def _append_live_log(self, entry: str) -> None:
+        logs = self.worker_state["logs"]
+        logs.append(entry)
+        if len(logs) > 200:
+            del logs[:-200]
+
+    def set_next_run_at(self, iso_ts: str) -> None:
+        self.worker_state["next_run_at"] = iso_ts
+
+    def get_worker_status(self) -> Dict[str, Any]:
+        state = {
+            **self.worker_state,
+            "counters": dict(self.worker_state["counters"]),
+            "cadence": dict(self.worker_state["cadence"]),
+            "logs": list(self.worker_state["logs"]),
+        }
+        # Hydrate last_commit from Supabase ingestion_batches if server restarted since last cycle
+        if state["last_commit"] is None:
+            try:
+                from app.services.ingestion_batch_service import ingestion_batch_service
+                batches = ingestion_batch_service.list_batches()
+                if batches:
+                    latest = batches[0]
+                    state["last_commit"] = {
+                        "commit_hash": latest.get("commit_hash"),
+                        "skill_name": latest.get("skill_name"),
+                        "status": latest.get("status"),
+                        "lesson_count": latest.get("lesson_count", 0),
+                        "rejected_count": 0,
+                        "crashed_count": 0,
+                        "duration_seconds": None,
+                        "created_at": latest.get("created_at"),
+                        "message": latest.get("message"),
+                    }
+                    if state["finished_at"] is None:
+                        state["finished_at"] = latest.get("created_at")
+            except Exception:
+                pass
+        return state
 
     async def get_enrolled_skills_priority(self) -> List[Dict[str, Any]]:
         """
@@ -135,7 +207,7 @@ class IngestionWorkerService:
                 "enrolled_count": counts["enrolled_count"],
                 "deficit_count": counts["deficit_count"],
                 "current_lesson_count": current_lessons,
-                "needs_ingestion": current_lessons < 4,
+                "needs_ingestion": current_lessons < 3,
                 "has_commit": bool(last_worked_at),
                 "last_worked_at": last_worked_at,
             })
@@ -162,155 +234,259 @@ class IngestionWorkerService:
         target_lessons_per_skill: int = 3,
         force_all: bool = False,
         inter_attempt_delay_sec: float = 0.0,
+        attempt_timeout_sec: float = 90.0,
+        trigger_source: str = "manual",
     ) -> Dict[str, Any]:
         """
         Executes the nightly autonomous ingestion sweep:
         1. Identifies deficit skills with low lesson counts.
         2. Ingests and synthesizes verified lessons across alternating video and written adapters.
-        3. Strict quality filtering: fails closed on low substance.
+        3. Strict quality filtering: fails closed on low substance, with per-attempt timeouts
+           and guaranteed per-skill commit/checkpoint recording even on partial failure.
         """
-        telemetry = IngestionTelemetryCollector()
-        telemetry.emit("Nightly Autonomous Content Ingestion Worker started.")
+        cycle_started_dt = datetime.now(timezone.utc)
+        self.worker_state["logs"] = []
+        self.worker_state.update({
+            "status": "running",
+            "trigger": trigger_source,
+            "started_at": cycle_started_dt.isoformat(),
+            "finished_at": None,
+            "duration_seconds": None,
+            "current_skill": None,
+            "current_career": None,
+            "skill_index": 0,
+            "total_skills": 0,
+            "current_attempt": 0,
+            "max_attempts": 0,
+            "counters": {"seeded": 0, "rejected": 0, "crashed": 0},
+            "last_error": None,
+        })
 
-        priorities = await self.get_enrolled_skills_priority()
-        if not priorities:
-            telemetry.emit("No registered user skills found in database. Ingestion standby.")
-            return {"status": "success", "seeded_count": 0, "logs": telemetry.logs}
-
-        candidates = [p for p in priorities if p["needs_ingestion"] or force_all][:max_skills]
-        telemetry.emit(f"Identified {len(candidates)} prioritized skills needing reservoir top-up (out of {len(priorities)} total enrolled skills).")
+        telemetry = IngestionTelemetryCollector(on_emit=self._append_live_log)
+        telemetry.emit(f"Autonomous Content Ingestion Worker started (trigger={trigger_source}).")
 
         seeded_lessons = []
         failed_count = 0
+        crashed_count = 0
 
-        for item in candidates:
-            sid = item["skill_id"]
-            sname = item["skill_name"]
-            ctitle = item["career_title"]
-            fid = item["field_id"]
-            current_cnt = item["current_lesson_count"]
-            deficit_cnt = item["deficit_count"]
+        try:
+            priorities = await self.get_enrolled_skills_priority()
+            if not priorities:
+                telemetry.emit("No registered user skills found in database. Ingestion standby.")
+                return {"status": "success", "seeded_count": 0, "rejected_count": 0, "crashed_count": 0, "logs": telemetry.logs}
 
-            telemetry.emit(f"--- [SKILL] '{sname}' ({ctitle} | {item['field_label']}) ---")
-            telemetry.emit(f"    Deficit Learners: {deficit_cnt} | Current Reservoir Count: {current_cnt} / {target_lessons_per_skill}")
+            candidates = [p for p in priorities if p["needs_ingestion"] or force_all][:max_skills]
+            self.worker_state["total_skills"] = len(candidates)
+            telemetry.emit(f"Identified {len(candidates)} prioritized skills needing reservoir top-up (out of {len(priorities)} total enrolled skills).")
 
-            needed = max(1, target_lessons_per_skill - current_cnt)
+            for skill_idx, item in enumerate(candidates, 1):
+                skill_started_dt = datetime.now(timezone.utc)
+                skill_started_iso = skill_started_dt.isoformat()
+                sid = item["skill_id"]
+                sname = item["skill_name"]
+                ctitle = item["career_title"]
+                current_cnt = item["current_lesson_count"]
+                deficit_cnt = item["deficit_count"]
 
-            # Inspect existing titles in reservoir to prevent duplicate sub-topic generation
-            existing_titles: List[str] = []
-            try:
-                ex_res = supabase_client.table("micro_content").select("title").eq("associated_skill_id", sid).execute()
-                existing_titles = [r["title"] for r in (ex_res.data or []) if r.get("title")]
-            except Exception:
-                existing_titles = []
+                self.worker_state.update({
+                    "current_skill": sname,
+                    "current_career": ctitle,
+                    "skill_index": skill_idx,
+                    "current_attempt": 0,
+                    "max_attempts": 0,
+                })
 
-            if existing_titles:
-                telemetry.emit(f"    Anti-Duplication Context: {len(existing_titles)} existing lesson(s) locked against overlap.")
+                telemetry.emit(f"--- [SKILL {skill_idx}/{len(candidates)}] '{sname}' ({ctitle} | {item['field_label']}) ---")
+                telemetry.emit(f"    Deficit Learners: {deficit_cnt} | Current Reservoir Count: {current_cnt} / {target_lessons_per_skill}")
 
-            # LLM Curriculum Planner: 1 call to decompose skill into `needed` orthogonal sub-topics & site queries
-            subtopic_plans = await self.content_service.plan_skill_curriculum_subtopics(
-                skill_name=sname,
-                career_title=ctitle,
-                category=item.get("category", "Core"),
-                needed_count=needed,
-                existing_titles=existing_titles,
-            )
-            if subtopic_plans and subtopic_plans[0].get("planner_source") == "fallback":
-                telemetry.emit(
-                    f"    [WARNING] LLM Curriculum Planner FAILED ({subtopic_plans[0].get('fallback_reason', 'error')}) -> Using deterministic fallback for '{sname}'."
-                )
-            else:
-                telemetry.emit(
-                    f"    LLM Curriculum Planner: Decomposed '{sname}' into {len(subtopic_plans)} progressive, non-overlapping sub-topics."
-                )
-
-            skill_seeded_sources = []
-            skill_seeded_ids = []
-
-            for attempt_idx, plan_item in enumerate(subtopic_plans):
-                pref_adapters = plan_item.get("preferred_adapters") or (
-                    ["youtube"] if attempt_idx % 2 == 0 else ["mdn", "open_textbook", "clinical_science", "arxiv", "finance", "owasp"]
-                )
-                sub_focus = plan_item.get("subtopic_focus", sname)
-                tax_query = plan_item.get("search_query", sname)
-                t_diff = plan_item.get("target_difficulty", 2)
-
-                telemetry.emit(
-                    f"    Attempt {attempt_idx + 1}/{needed} [Tier {t_diff} | Sub-Topic: '{sub_focus}']:"
-                )
-                telemetry.emit(
-                    f"      -> Taxonomy Query: '{tax_query}' | Target Adapters: {pref_adapters}"
-                )
+                needed = max(1, target_lessons_per_skill - current_cnt)
+                skill_seeded_sources = []
+                skill_seeded_ids = []
+                skill_rejected_count = 0
+                skill_crashed_count = 0
+                skill_error_note = None
 
                 try:
-                    lesson = await self.content_service.generate_dynamic_lesson_for_skill(
-                        skill_id=sid,
+                    # Inspect existing titles in reservoir to prevent duplicate sub-topic generation
+                    existing_titles: List[str] = []
+                    try:
+                        ex_res = supabase_client.table("micro_content").select("title").eq("associated_skill_id", sid).execute()
+                        existing_titles = [r["title"] for r in (ex_res.data or []) if r.get("title")]
+                    except Exception:
+                        existing_titles = []
+
+                    if existing_titles:
+                        telemetry.emit(f"    Anti-Duplication Context: {len(existing_titles)} existing lesson(s) locked against overlap.")
+
+                    # LLM Curriculum Planner: 1 call to decompose skill into `needed` orthogonal sub-topics & site queries
+                    subtopic_plans = await self.content_service.plan_skill_curriculum_subtopics(
                         skill_name=sname,
+                        career_title=ctitle,
                         category=item.get("category", "Core"),
-                        career_title=ctitle,
-                        target_proficiency=20,
-                        preferred_adapters=pref_adapters,
-                        subtopic_plan=plan_item,
+                        needed_count=needed,
+                        existing_titles=existing_titles,
                     )
-                    if lesson and lesson.get("id"):
-                        telemetry.emit(f"    SUCCESS: Ingested '{lesson.get('title')}' via {lesson.get('source_adapter')} ({lesson.get('source_name')})")
-                        telemetry.emit(f"    Checkpoints: 5 Grounded MCQs + Pedagogical Regard & Anti-Duplication Gates passed (Difficulty: {lesson.get('difficulty_level', t_diff)}).")
-                        seeded_lessons.append(lesson)
-                        skill_seeded_ids.append(lesson["id"])
-                        skill_seeded_sources.append({
-                            "name": lesson.get("source_name", "Authoritative Source"),
-                            "adapter": lesson.get("source_adapter", "web"),
-                            "url": lesson.get("source_url", ""),
-                            "trust_score": lesson.get("source_trust_score", 0.95),
-                        })
+                    if subtopic_plans and subtopic_plans[0].get("planner_source") == "fallback":
+                        telemetry.emit(
+                            f"    [WARNING] LLM Curriculum Planner FAILED ({subtopic_plans[0].get('fallback_reason', 'error')}) -> Using deterministic fallback for '{sname}'."
+                        )
                     else:
-                        telemetry.emit(f"    REJECTED: Source failed LLM pedagogical regard rubric, vector threshold, or semantic deduplication gate.")
-                        failed_count += 1
-                except Exception as ex:
-                    telemetry.emit(f"    NOTICE: Ingestion attempt exception: {ex}")
-                    failed_count += 1
+                        telemetry.emit(
+                            f"    LLM Curriculum Planner: Decomposed '{sname}' into {len(subtopic_plans)} progressive, non-overlapping sub-topics."
+                        )
 
-                if inter_attempt_delay_sec > 0:
-                    await asyncio.sleep(inter_attempt_delay_sec)
+                    self.worker_state["max_attempts"] = len(subtopic_plans)
 
-            try:
-                from app.services.ingestion_batch_service import ingestion_batch_service
-                if skill_seeded_ids:
-                    commit_rec = ingestion_batch_service.record_commit(
-                        career_title=ctitle,
-                        skill_name=sname,
-                        sources=skill_seeded_sources,
-                        lesson_ids=skill_seeded_ids,
-                        message=f"Nightly Worker: Seeded {len(skill_seeded_ids)} non-overlapping sub-topic lesson(s) for {sname}",
-                        author="Nightly Autonomous Worker",
-                        status="approved",
-                        skill_id=sid,
-                    )
-                    telemetry.emit(f"    Commit Ledger: Recorded batch #{commit_rec['commit_hash']} ({len(skill_seeded_ids)} lesson(s)).")
-                else:
-                    # Record rotation checkpoint so next scheduled cycle switches to the next skill instead of repeating
-                    checkpoint_rec = ingestion_batch_service.record_commit(
-                        career_title=ctitle,
-                        skill_name=sname,
-                        sources=[],
-                        lesson_ids=[],
-                        message=f"Rotation Checkpoint: Evaluated {sname} (0 new sources met strict gates; rotated to back of queue)",
-                        author="Nightly Autonomous Worker",
-                        status="pending",
-                        skill_id=sid,
-                    )
-                    telemetry.emit(f"    Commit Ledger: Recorded rotation checkpoint #{checkpoint_rec['commit_hash']} to prevent repeat polling.")
-            except Exception as batch_err:
-                logger.debug(f"Batch commit ledger warning: {batch_err}")
+                    for attempt_idx, plan_item in enumerate(subtopic_plans):
+                        self.worker_state["current_attempt"] = attempt_idx + 1
+                        pref_adapters = plan_item.get("preferred_adapters") or (
+                            ["youtube"] if attempt_idx % 2 == 0 else ["mdn", "open_textbook", "clinical_science", "arxiv", "finance", "owasp"]
+                        )
+                        sub_focus = plan_item.get("subtopic_focus", sname)
+                        tax_query = plan_item.get("search_query", sname)
+                        t_diff = plan_item.get("target_difficulty", 2)
 
-        telemetry.emit(f"Nightly Batch Completed: {len(seeded_lessons)} verified lessons committed, {failed_count} rejected by quality gates.")
-        return {
-            "status": "success",
-            "seeded_count": len(seeded_lessons),
-            "rejected_count": failed_count,
-            "lessons": seeded_lessons,
-            "logs": telemetry.logs,
-        }
+                        telemetry.emit(
+                            f"    Attempt {attempt_idx + 1}/{len(subtopic_plans)} [Tier {t_diff} | Sub-Topic: '{sub_focus}']:"
+                        )
+                        telemetry.emit(
+                            f"      -> Taxonomy Query: '{tax_query}' | Target Adapters: {pref_adapters}"
+                        )
+
+                        try:
+                            lesson = await asyncio.wait_for(
+                                self.content_service.generate_dynamic_lesson_for_skill(
+                                    skill_id=sid,
+                                    skill_name=sname,
+                                    category=item.get("category", "Core"),
+                                    career_title=ctitle,
+                                    target_proficiency=20,
+                                    preferred_adapters=pref_adapters,
+                                    subtopic_plan=plan_item,
+                                ),
+                                timeout=attempt_timeout_sec,
+                            )
+                            if lesson and lesson.get("id"):
+                                telemetry.emit(f"    SUCCESS: Ingested '{lesson.get('title')}' via {lesson.get('source_adapter')} ({lesson.get('source_name')})")
+                                telemetry.emit(f"    Checkpoints: 5 Grounded MCQs + Pedagogical Regard & Anti-Duplication Gates passed (Difficulty: {lesson.get('difficulty_level', t_diff)}).")
+                                seeded_lessons.append(lesson)
+                                skill_seeded_ids.append(lesson["id"])
+                                self.worker_state["counters"]["seeded"] += 1
+                                skill_seeded_sources.append({
+                                    "name": lesson.get("source_name", "Authoritative Source"),
+                                    "adapter": lesson.get("source_adapter", "web"),
+                                    "url": lesson.get("source_url", ""),
+                                    "trust_score": lesson.get("source_trust_score", 0.95),
+                                })
+                            else:
+                                telemetry.emit("    REJECTED: Source failed LLM pedagogical regard rubric, vector threshold, or semantic deduplication gate.")
+                                failed_count += 1
+                                skill_rejected_count += 1
+                                self.worker_state["counters"]["rejected"] += 1
+                        except asyncio.TimeoutError:
+                            telemetry.emit(f"    TIMEOUT: Attempt exceeded {attempt_timeout_sec:.0f}s adapter/LLM budget; skipping to next attempt.")
+                            crashed_count += 1
+                            skill_crashed_count += 1
+                            self.worker_state["counters"]["crashed"] += 1
+                        except Exception as ex:
+                            telemetry.emit(f"    CRASH/ERROR: Ingestion attempt exception: {ex}")
+                            crashed_count += 1
+                            skill_crashed_count += 1
+                            self.worker_state["counters"]["crashed"] += 1
+
+                        if inter_attempt_delay_sec > 0:
+                            await asyncio.sleep(inter_attempt_delay_sec)
+
+                except Exception as skill_err:
+                    skill_error_note = str(skill_err)
+                    skill_crashed_count += 1
+                    crashed_count += 1
+                    self.worker_state["counters"]["crashed"] += 1
+                    telemetry.emit(f"    [SKILL ERROR] '{sname}' interrupted: {skill_err}")
+                finally:
+                    # Guaranteed Commit / Rotation Checkpoint even if an attempt timed out or skill crashed mid-run
+                    try:
+                        from app.services.ingestion_batch_service import ingestion_batch_service
+                        skill_finished_dt = datetime.now(timezone.utc)
+                        skill_duration_sec = (skill_finished_dt - skill_started_dt).total_seconds()
+                        outcome_suffix = f" ({skill_rejected_count} rejected, {skill_crashed_count} crashed/timed out)"
+                        if skill_error_note:
+                            outcome_suffix += f" [Interrupted: {skill_error_note[:80]}]"
+
+                        if skill_seeded_ids:
+                            commit_rec = ingestion_batch_service.record_commit(
+                                career_title=ctitle,
+                                skill_name=sname,
+                                sources=skill_seeded_sources,
+                                lesson_ids=skill_seeded_ids,
+                                message=f"Nightly Worker: Seeded {len(skill_seeded_ids)} lesson(s) for {sname}{outcome_suffix}",
+                                author="Nightly Autonomous Worker",
+                                status="approved",
+                                skill_id=sid,
+                                started_at=skill_started_iso,
+                                finished_at=skill_finished_dt.isoformat(),
+                                duration_seconds=skill_duration_sec,
+                            )
+                            telemetry.emit(f"    Commit Ledger: Recorded batch #{commit_rec['commit_hash']} ({len(skill_seeded_ids)} seeded, {skill_rejected_count} rejected, {skill_crashed_count} crashed).")
+                        else:
+                            commit_rec = ingestion_batch_service.record_commit(
+                                career_title=ctitle,
+                                skill_name=sname,
+                                sources=[],
+                                lesson_ids=[],
+                                message=f"Rotation Checkpoint: Evaluated {sname} (0 seeded{outcome_suffix})",
+                                author="Nightly Autonomous Worker",
+                                status="pending",
+                                skill_id=sid,
+                                started_at=skill_started_iso,
+                                finished_at=skill_finished_dt.isoformat(),
+                                duration_seconds=skill_duration_sec,
+                            )
+                            telemetry.emit(f"    Commit Ledger: Recorded rotation checkpoint #{commit_rec['commit_hash']}{outcome_suffix}.")
+
+                        self.worker_state["last_commit"] = {
+                            "commit_hash": commit_rec["commit_hash"],
+                            "skill_name": sname,
+                            "status": commit_rec["status"],
+                            "lesson_count": len(skill_seeded_ids),
+                            "rejected_count": skill_rejected_count,
+                            "crashed_count": skill_crashed_count,
+                            "duration_seconds": round(skill_duration_sec, 1),
+                            "created_at": commit_rec["created_at"],
+                        }
+                    except Exception as batch_err:
+                        telemetry.emit(f"    [COMMIT LEDGER ERROR] Failed to persist commit to Supabase: {batch_err}")
+                        self.worker_state["last_error"] = f"Commit ledger write failed: {batch_err}"
+                        logger.warning(f"Batch commit ledger warning: {batch_err}")
+
+            telemetry.emit(f"Nightly Batch Completed: {len(seeded_lessons)} seeded, {failed_count} rejected, {crashed_count} crashed/timed out.")
+            return {
+                "status": "success",
+                "seeded_count": len(seeded_lessons),
+                "rejected_count": failed_count,
+                "crashed_count": crashed_count,
+                "lessons": seeded_lessons,
+                "logs": telemetry.logs,
+            }
+        except Exception as cycle_err:
+            self.worker_state["last_error"] = str(cycle_err)
+            telemetry.emit(f"[CYCLE ERROR] Nightly worker aborted: {cycle_err}")
+            return {
+                "status": "error",
+                "error": str(cycle_err),
+                "seeded_count": len(seeded_lessons),
+                "rejected_count": failed_count,
+                "crashed_count": crashed_count,
+                "lessons": seeded_lessons,
+                "logs": telemetry.logs,
+            }
+        finally:
+            finished_dt = datetime.now(timezone.utc)
+            self.worker_state["finished_at"] = finished_dt.isoformat()
+            self.worker_state["duration_seconds"] = round((finished_dt - cycle_started_dt).total_seconds(), 1)
+            self.worker_state["status"] = "error" if self.worker_state.get("last_error") else "idle"
+            self.worker_state["current_skill"] = None
+            self.worker_state["current_career"] = None
 
     async def run_daily_drop_batch(self) -> Dict[str, Any]:
         """
@@ -336,8 +512,8 @@ class IngestionWorkerService:
             telemetry.emit(f"Compiling Daily Drop for learner '{user_label}'...")
 
             try:
-                # Runs the RRF + difficulty + history cooldown curation from pre-seeded micro_content
-                drop = await self.daily_drop_service.trigger_daily_worker(user_id=uid, force_fresh=True)
+                # Idempotent: pre-warm today's drop only if the learner does not already have one
+                drop = await self.daily_drop_service.get_or_create_daily_drop(user_id=uid)
                 primary_cnt = len(drop.get("lessons", []))
                 reserve_cnt = drop.get("reserve_count", 0)
                 focus_skills = ", ".join(drop.get("focus_skill_names", []))

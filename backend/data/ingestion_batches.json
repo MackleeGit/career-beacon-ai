@@ -1,5 +1,900 @@
 [
   {
+    "id": "commit-32fd554",
+    "commit_hash": "32fd554",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for data mining",
+    "career_title": "Data Scientist",
+    "skill_id": "9659861d-c923-48eb-87e8-731473a286c4",
+    "skill_name": "data mining",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T10:02:12.573992+00:00",
+    "updated_at": "2026-11-17T10:02:12.573992+00:00",
+    "sources": [
+      {
+        "name": "OSHA / Technical Safety Standard",
+        "adapter": "osha",
+        "url": "https://en.wikibooks.org/wiki/Living_in_a_Connected_World%2FDigital_Labour_on_Social_Media_Platforms",
+        "trust_score": 0.97
+      }
+    ],
+    "lesson_ids": [
+      "051dee4c-c2dc-4384-9180-4ffb8d015358"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting data mining across 1 verified sources."
+  },
+  {
+    "id": "commit-a63f35a",
+    "commit_hash": "a63f35a",
+    "message": "Nightly Worker: Seeded 3 non-overlapping sub-topic lesson(s) for collect ICT data",
+    "career_title": "Data Scientist",
+    "skill_id": "2be3c0c5-18f7-43ca-8589-07a46d11cd5b",
+    "skill_name": "collect ICT data",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T10:00:29.544954+00:00",
+    "updated_at": "2026-11-17T10:00:29.544954+00:00",
+    "sources": [
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Intercept_HTTP_requests",
+        "trust_score": 0.95
+      },
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/GPUDevice/createPipelineLayout",
+        "trust_score": 0.95
+      },
+      {
+        "name": "YouTube Lecture (Simplilearn)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=bAyrObl7TYE",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "d2bc29b2-1c84-49cc-9684-6913c940498f",
+      "f2130aae-0d3a-497b-b9cc-af773045a694",
+      "1dda7080-55be-483b-b9b3-54d31a023d75"
+    ],
+    "lesson_count": 3,
+    "quiz_count": 15,
+    "summary": "Autonomous ingestion sweep targeting collect ICT data across 3 verified sources."
+  },
+  {
+    "id": "commit-1292aed",
+    "commit_hash": "1292aed",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for build recommender systems",
+    "career_title": "Data Scientist",
+    "skill_id": "e3baf7a5-380a-4d34-881c-52835ffde46e",
+    "skill_name": "build recommender systems",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T09:58:00.538336+00:00",
+    "updated_at": "2026-11-17T09:58:00.538336+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (Art of the Problem)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=n3RKsY2H-NE",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "e9db8378-5193-4fdc-a02e-44b65f38eab1"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting build recommender systems across 1 verified sources."
+  },
+  {
+    "id": "commit-aae6419",
+    "commit_hash": "aae6419",
+    "message": "Rotation Checkpoint: Evaluated Python for Data Science (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Data Scientist",
+    "skill_id": "2eb7d3a4-4001-410b-bb33-1ebeeac0aa03",
+    "skill_name": "Python for Data Science",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T09:54:59.711687+00:00",
+    "updated_at": "2026-11-17T09:54:59.711687+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Python for Data Science across 0 verified sources."
+  },
+  {
+    "id": "commit-c0c5a8a",
+    "commit_hash": "c0c5a8a",
+    "message": "Nightly Worker: Seeded 2 non-overlapping sub-topic lesson(s) for Statistics",
+    "career_title": "Data Scientist",
+    "skill_id": "507b8c66-2fd8-42e0-a102-a3571f143b07",
+    "skill_name": "Statistics",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T08:42:19.670697+00:00",
+    "updated_at": "2026-11-17T08:42:19.670697+00:00",
+    "sources": [
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/RTCStatsReport",
+        "trust_score": 0.95
+      },
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/RTCStatsReport",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "d4792064-afa2-41f8-83d8-0b4c990e2814",
+      "d4792064-afa2-41f8-83d8-0b4c990e2814"
+    ],
+    "lesson_count": 2,
+    "quiz_count": 10,
+    "summary": "Autonomous ingestion sweep targeting Statistics across 2 verified sources."
+  },
+  {
+    "id": "commit-292e1db",
+    "commit_hash": "292e1db",
+    "message": "Live Ingestion: Ingested 'Controlling Document Editing States via the Document DesignMode Property' for Backend Software Engineer",
+    "career_title": "Backend Software Engineer",
+    "skill_id": "1cba104f-7947-429c-8fa6-1f8729ea287a",
+    "skill_name": "RESTful API Design & Integration",
+    "status": "approved",
+    "author": "Admin (Live Probe)",
+    "created_at": "2026-11-17T08:42:19.309695+00:00",
+    "updated_at": "2026-11-17T08:42:19.309695+00:00",
+    "sources": [
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/Document/designMode",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "b7bd95d1-3888-4887-8f6e-9fdb2161c32e"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting RESTful API Design & Integration across 1 verified sources."
+  },
+  {
+    "id": "commit-9110c7c",
+    "commit_hash": "9110c7c",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for SQL & Relational Database Querying",
+    "career_title": "Data Scientist",
+    "skill_id": "a27c69d7-9c60-4c44-b498-48c094a6569c",
+    "skill_name": "SQL & Relational Database Querying",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T08:33:27.725833+00:00",
+    "updated_at": "2026-11-17T08:33:27.725833+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/Structured_Query_Language%2FPrint_version",
+        "trust_score": 0.92
+      }
+    ],
+    "lesson_ids": [
+      "4ff66e4c-bbf1-4dff-b03d-8b5bf481460a"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting SQL & Relational Database Querying across 1 verified sources."
+  },
+  {
+    "id": "commit-19cb33b",
+    "commit_hash": "19cb33b",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Statistical Analysis & Hypothesis Testing",
+    "career_title": "Data Scientist",
+    "skill_id": "56d6661b-02f3-4102-be90-11b99409022c",
+    "skill_name": "Statistical Analysis & Hypothesis Testing",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T08:30:41.734272+00:00",
+    "updated_at": "2026-11-17T08:30:41.734272+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/Statistics%2FPrint_version",
+        "trust_score": 0.92
+      }
+    ],
+    "lesson_ids": [
+      "d2ffa8d7-26fe-46df-9152-aee55b35cedb"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Statistical Analysis & Hypothesis Testing across 1 verified sources."
+  },
+  {
+    "id": "commit-afb7d09",
+    "commit_hash": "afb7d09",
+    "message": "Nightly Worker: Seeded 2 non-overlapping sub-topic lesson(s) for Machine Learning Algorithms",
+    "career_title": "Data Scientist",
+    "skill_id": "cd26a7d2-2d31-43ad-b8d2-1c74667fb137",
+    "skill_name": "Machine Learning Algorithms",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T08:28:01.064370+00:00",
+    "updated_at": "2026-11-17T08:28:01.064370+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (Gate Smashers)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=CWzpomtLqqs",
+        "trust_score": 0.94
+      },
+      {
+        "name": "YouTube Lecture (Simplilearn)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=ukzFI9rgwfU",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "debadc78-b48b-4307-944c-187d736b1701",
+      "f7d3958d-fcb7-4c51-ae39-dc782764ef5b"
+    ],
+    "lesson_count": 2,
+    "quiz_count": 10,
+    "summary": "Autonomous ingestion sweep targeting Machine Learning Algorithms across 2 verified sources."
+  },
+  {
+    "id": "commit-79ce029",
+    "commit_hash": "79ce029",
+    "message": "Rotation Checkpoint: Evaluated Vital signs measurement (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Registered Nurse",
+    "skill_id": "6a21c569-5d06-4bec-b54c-bac1d6571609",
+    "skill_name": "Vital signs measurement",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T06:50:08.150542+00:00",
+    "updated_at": "2026-11-17T06:50:08.150542+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Vital signs measurement across 0 verified sources."
+  },
+  {
+    "id": "commit-89dcd11",
+    "commit_hash": "89dcd11",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Pain assessment scoring",
+    "career_title": "Registered Nurse",
+    "skill_id": "04b045c8-2a57-4e82-a3af-446a8210555f",
+    "skill_name": "Pain assessment scoring",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T06:48:58.078421+00:00",
+    "updated_at": "2026-11-17T06:48:58.078421+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI",
+        "adapter": "clinical_science",
+        "url": "https://europepmc.org/article/MED/42300982",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "98a41609-3525-4c60-87d0-8892d18145f4"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Pain assessment scoring across 1 verified sources."
+  },
+  {
+    "id": "commit-90bfa26",
+    "commit_hash": "90bfa26",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for IV catheter insertion",
+    "career_title": "Registered Nurse",
+    "skill_id": "99134e5e-8391-4b46-97d9-98435699fe05",
+    "skill_name": "IV catheter insertion",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T06:48:06.902947+00:00",
+    "updated_at": "2026-11-17T06:48:06.902947+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI Full-Text",
+        "adapter": "clinical_science",
+        "url": "https://europepmc.org/article/MED/42410427",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "e583d27a-20cc-4686-89f8-c05f2ea6e63d"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting IV catheter insertion across 1 verified sources."
+  },
+  {
+    "id": "commit-2b736f7",
+    "commit_hash": "2b736f7",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Discharge teaching",
+    "career_title": "Registered Nurse",
+    "skill_id": "ca25b3a6-6e5b-46d1-a9b8-42dac286c78d",
+    "skill_name": "Discharge teaching",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T06:47:17.943146+00:00",
+    "updated_at": "2026-11-17T06:47:17.943146+00:00",
+    "sources": [
+      {
+        "name": "wikipedia",
+        "adapter": "wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Medicines_reconciliation",
+        "trust_score": 0.6
+      }
+    ],
+    "lesson_ids": [
+      "d78986d0-5365-4b80-a742-65016eff65c5"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Discharge teaching across 1 verified sources."
+  },
+  {
+    "id": "commit-0b1d385",
+    "commit_hash": "0b1d385",
+    "message": "Live Ingestion: Ingested 'Leveraging REST Interfaces within Zero-Translation Web Architectures' for Backend Software Engineer",
+    "career_title": "Backend Software Engineer",
+    "skill_id": "1cba104f-7947-429c-8fa6-1f8729ea287a",
+    "skill_name": "RESTful API Design & Integration",
+    "status": "approved",
+    "author": "Admin (Live Probe)",
+    "created_at": "2026-11-17T06:17:49.537309+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/XRX%2FPrint_version",
+        "trust_score": 0.92
+      }
+    ],
+    "lesson_ids": [
+      "29d7a5f4-c6cb-4033-aaa2-8cea66f16a5e"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting RESTful API Design & Integration across 1 verified sources."
+  },
+  {
+    "id": "commit-b1af53e",
+    "commit_hash": "b1af53e",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Relational Databases & SQL",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "d127ed97-67a8-4aee-9a85-a50d990edb9a",
+    "skill_name": "Relational Databases & SQL",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:41:35.819225+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/Expert_Systems%2FPrintable_version",
+        "trust_score": 0.92
+      }
+    ],
+    "lesson_ids": [
+      "fa836a59-8846-4c76-af27-f2de4fdb70d1"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Relational Databases & SQL across 1 verified sources."
+  },
+  {
+    "id": "commit-4f79d29",
+    "commit_hash": "4f79d29",
+    "message": "Nightly Worker: Seeded 2 non-overlapping sub-topic lesson(s) for Unit Testing & Test-Driven Development",
+    "career_title": "Software Developer",
+    "skill_id": "00aaf013-6df3-4b9e-af1c-f611a840baa9",
+    "skill_name": "Unit Testing & Test-Driven Development",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:40:16.017838+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/Applied_Programming%2FPrintable_version",
+        "trust_score": 0.92
+      },
+      {
+        "name": "OWASP Security Standard",
+        "adapter": "owasp",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/C-Based_Toolchain_Hardening_Cheat_Sheet.html",
+        "trust_score": 0.96
+      }
+    ],
+    "lesson_ids": [
+      "9ec414b2-8f3e-45d9-8969-b0004b28d763",
+      "e94e16c0-20ad-4ca1-b52f-5de120a81118"
+    ],
+    "lesson_count": 2,
+    "quiz_count": 10,
+    "summary": "Autonomous ingestion sweep targeting Unit Testing & Test-Driven Development across 2 verified sources."
+  },
+  {
+    "id": "commit-3aea6e4",
+    "commit_hash": "3aea6e4",
+    "message": "Nightly Worker: Seeded 2 non-overlapping sub-topic lesson(s) for Object-Oriented & Functional Programming",
+    "career_title": "Software Developer",
+    "skill_id": "677e46b2-c8ed-441d-8838-04ca1c858b07",
+    "skill_name": "Object-Oriented & Functional Programming",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:38:48.071945+00:00",
+    "sources": [
+      {
+        "name": "Wikibooks Technical Guide",
+        "adapter": "structured_tutorial",
+        "url": "https://en.wikibooks.org/wiki/C%2B%2B_Programming%2FChapters%2FC%2B%2B",
+        "trust_score": 0.92
+      },
+      {
+        "name": "YouTube Lecture (Learn with Whiteboard)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=ZTVAs9cNo30",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "548d4722-ac10-4a0e-b79e-27e53a3c2ebb",
+      "dde73c54-6bfd-4079-a45b-65ce31125f9c"
+    ],
+    "lesson_count": 2,
+    "quiz_count": 10,
+    "summary": "Autonomous ingestion sweep targeting Object-Oriented & Functional Programming across 2 verified sources."
+  },
+  {
+    "id": "commit-3863e36",
+    "commit_hash": "3863e36",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Data Structures & Algorithms",
+    "career_title": "Software Developer",
+    "skill_id": "13b2e52d-778c-4a2a-a3dd-2c9660d61031",
+    "skill_name": "Data Structures & Algorithms",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:37:19.456173+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (Gate Smashers)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=0BhhiQGDbEA",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "b1febbca-7548-40f1-a7ec-02d46d346752"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Data Structures & Algorithms across 1 verified sources."
+  },
+  {
+    "id": "commit-6097048",
+    "commit_hash": "6097048",
+    "message": "Nightly Worker: Seeded 2 non-overlapping sub-topic lesson(s) for RESTful API Design & Integration",
+    "career_title": "Software Developer",
+    "skill_id": "1cba104f-7947-429c-8fa6-1f8729ea287a",
+    "skill_name": "RESTful API Design & Integration",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:31:21.728391+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (Gaurav Sen)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=_YlYuNMTCc8",
+        "trust_score": 0.94
+      },
+      {
+        "name": "YouTube Lecture (IT k Funde)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=VZH_lGxqFYU",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "7739a35f-3202-47e7-9b72-f23944d11a8b",
+      "091c4544-4079-499c-9687-bd1aad8c52ea"
+    ],
+    "lesson_count": 2,
+    "quiz_count": 10,
+    "summary": "Autonomous ingestion sweep targeting RESTful API Design & Integration across 2 verified sources."
+  },
+  {
+    "id": "commit-0109dfa",
+    "commit_hash": "0109dfa",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Specimen collection for labs",
+    "career_title": "Registered Nurse",
+    "skill_id": "00dc8837-7917-4232-a5c9-cd21d070438f",
+    "skill_name": "Specimen collection for labs",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:30:14.725130+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI Full-Text",
+        "adapter": "clinical_science",
+        "url": "https://europepmc.org/article/MED/42963491",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "79685941-2ad2-47c7-a543-a0f1767d3d76"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Specimen collection for labs across 1 verified sources."
+  },
+  {
+    "id": "commit-d230e8d",
+    "commit_hash": "d230e8d",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Therapy and Counseling",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "95f065cf-79e3-4641-b891-01d3ab51dfcd",
+    "skill_name": "Therapy and Counseling",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:28:45.136936+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI",
+        "adapter": "clinical_science",
+        "url": "https://europepmc.org/article/MED/42517466",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "22caa318-1d38-4d09-a3a1-357135428b93"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Therapy and Counseling across 1 verified sources."
+  },
+  {
+    "id": "commit-22e3d77",
+    "commit_hash": "22e3d77",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Medicine and Dentistry",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "84ccaa08-9915-4102-86a6-fd466c106d56",
+    "skill_name": "Medicine and Dentistry",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:17:00.883446+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI",
+        "adapter": "clinical_science",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42925995/",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "0fcfa5c9-7255-48fc-995c-977f53279cc3"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Medicine and Dentistry across 1 verified sources."
+  },
+  {
+    "id": "commit-ed3481e",
+    "commit_hash": "ed3481e",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Psychology",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "fe3b0408-3367-49d4-a7d4-6fff49a7cd7d",
+    "skill_name": "Psychology",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:15:15.558734+00:00",
+    "sources": [
+      {
+        "name": "Europe PMC / NCBI",
+        "adapter": "clinical_science",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42873364/",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "fe4aef4b-eedb-43cb-b2ec-8ba49262d814"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Psychology across 1 verified sources."
+  },
+  {
+    "id": "commit-324511a",
+    "commit_hash": "324511a",
+    "message": "Rotation Checkpoint: Evaluated Biology (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "de3e857b-cfed-480b-a458-85eb22368f23",
+    "skill_name": "Biology",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:07:01.199720+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Biology across 0 verified sources."
+  },
+  {
+    "id": "commit-90d21b7",
+    "commit_hash": "90d21b7",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for RESTful APIs & Asynchronous JavaScript",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "d6cee83a-ff75-43f4-a0e6-bda19ccb21bb",
+    "skill_name": "RESTful APIs & Asynchronous JavaScript",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:06:16.580175+00:00",
+    "sources": [
+      {
+        "name": "MDN Web Docs",
+        "adapter": "mdn",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+        "trust_score": 0.95
+      }
+    ],
+    "lesson_ids": [
+      "5a24433c-0862-4782-b8d9-14e637b7c3f6"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting RESTful APIs & Asynchronous JavaScript across 1 verified sources."
+  },
+  {
+    "id": "commit-801e42d",
+    "commit_hash": "801e42d",
+    "message": "Rotation Checkpoint: Evaluated Node.js & Server Basics (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "1a44fc9e-4367-4656-8085-f89356857dcd",
+    "skill_name": "Node.js & Server Basics",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T05:05:33.465106+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Node.js & Server Basics across 0 verified sources."
+  },
+  {
+    "id": "commit-6dadff4",
+    "commit_hash": "6dadff4",
+    "message": "Rotation Checkpoint: Evaluated TypeScript (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "1cb82c63-0da1-4cfc-bfe9-9f4d8cae573c",
+    "skill_name": "TypeScript",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:53:44.897560+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting TypeScript across 0 verified sources."
+  },
+  {
+    "id": "commit-b01bc9c",
+    "commit_hash": "b01bc9c",
+    "message": "Rotation Checkpoint: Evaluated Telemetry monitoring response (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Registered Nurse",
+    "skill_id": "b4b52d3f-0964-47ff-a66b-e42a544a6978",
+    "skill_name": "Telemetry monitoring response",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:53:02.687356+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Telemetry monitoring response across 0 verified sources."
+  },
+  {
+    "id": "commit-d39fdbb",
+    "commit_hash": "d39fdbb",
+    "message": "Rotation Checkpoint: Evaluated Supabase Backend Integration (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Software Developer",
+    "skill_id": "a8792b7f-5e12-49e2-9f90-c4525d0bdab8",
+    "skill_name": "Supabase Backend Integration",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:52:09.384343+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Supabase Backend Integration across 0 verified sources."
+  },
+  {
+    "id": "commit-7f43873",
+    "commit_hash": "7f43873",
+    "message": "Rotation Checkpoint: Evaluated Debugging & Profiling (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Software Developer",
+    "skill_id": "fd4cb551-ff8f-4cd9-b38e-3eb85ebc05a4",
+    "skill_name": "Debugging & Profiling",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:50:40.585083+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Debugging & Profiling across 0 verified sources."
+  },
+  {
+    "id": "commit-a84e11a",
+    "commit_hash": "a84e11a",
+    "message": "Rotation Checkpoint: Evaluated System Architecture & Design Patterns (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Software Developer",
+    "skill_id": "813147aa-58df-43ea-a7d4-3a0230dc1fbf",
+    "skill_name": "System Architecture & Design Patterns",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:48:58.737250+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting System Architecture & Design Patterns across 0 verified sources."
+  },
+  {
+    "id": "commit-8e49d1b",
+    "commit_hash": "8e49d1b",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Medication administration",
+    "career_title": "Registered Nurse",
+    "skill_id": "7ced6f18-38bb-42c1-9ee7-9c890dc4cf00",
+    "skill_name": "Medication administration",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:47:36.772155+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (Level Up RN)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=YHBgApOKpaM",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "22e8120e-c4d8-472d-b5bc-bad2a42f2bfb"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Medication administration across 1 verified sources."
+  },
+  {
+    "id": "commit-a8bb96a",
+    "commit_hash": "a8bb96a",
+    "message": "Rotation Checkpoint: Evaluated provide healthcare services to patients in general medical practice (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "f2c3174f-fed5-45a7-9fb4-346e964e072f",
+    "skill_name": "provide healthcare services to patients in general medical practice",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:45:51.411920+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting provide healthcare services to patients in general medical practice across 0 verified sources."
+  },
+  {
+    "id": "commit-1b374d7",
+    "commit_hash": "1b374d7",
+    "message": "Rotation Checkpoint: Evaluated Education and Training (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "7ca5fbfa-486d-41d4-a804-a450770c5054",
+    "skill_name": "Education and Training",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:44:35.693178+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Education and Training across 0 verified sources."
+  },
+  {
+    "id": "commit-f3f7348",
+    "commit_hash": "f3f7348",
+    "message": "Rotation Checkpoint: Evaluated Administration and Management (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "General Internal Medicine Physician",
+    "skill_id": "5f59b6f5-6987-4f85-81a0-ec7ef5600a9c",
+    "skill_name": "Administration and Management",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:30:30.169872+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Administration and Management across 0 verified sources."
+  },
+  {
+    "id": "commit-169bec0",
+    "commit_hash": "169bec0",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for CI/CD & DevOps Basics",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "d1ed90f8-bb96-41ae-9183-50771718cfd8",
+    "skill_name": "CI/CD & DevOps Basics",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:29:24.922474+00:00",
+    "sources": [
+      {
+        "name": "YouTube Lecture (DecTac)",
+        "adapter": "youtube",
+        "url": "https://www.youtube.com/watch?v=lccuoUKrSE8",
+        "trust_score": 0.94
+      }
+    ],
+    "lesson_ids": [
+      "da7caedb-c588-4e2a-983e-4bd06fb7d62f"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting CI/CD & DevOps Basics across 1 verified sources."
+  },
+  {
+    "id": "commit-388dba4",
+    "commit_hash": "388dba4",
+    "message": "Rotation Checkpoint: Evaluated Containerization (Docker) (0 new sources met strict gates; rotated to back of queue)",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "d70de0e8-e08c-43d3-b5de-48c54e6e9c7a",
+    "skill_name": "Containerization (Docker)",
+    "status": "pending",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:28:22.550527+00:00",
+    "sources": [],
+    "lesson_ids": [],
+    "lesson_count": 0,
+    "quiz_count": 0,
+    "summary": "Autonomous ingestion sweep targeting Containerization (Docker) across 0 verified sources."
+  },
+  {
+    "id": "commit-a8103ad",
+    "commit_hash": "a8103ad",
+    "message": "Nightly Worker: Seeded 1 non-overlapping sub-topic lesson(s) for Web Security Fundamentals (CORS, XSS, CSRF)",
+    "career_title": "Full-Stack Engineer",
+    "skill_id": "5aa1cc72-9f19-4aec-ad97-f47fc4c3ae96",
+    "skill_name": "Web Security Fundamentals (CORS, XSS, CSRF)",
+    "status": "approved",
+    "author": "Nightly Autonomous Worker",
+    "created_at": "2026-11-17T04:27:19.823669+00:00",
+    "sources": [
+      {
+        "name": "OWASP Security Standard",
+        "adapter": "owasp",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html",
+        "trust_score": 0.96
+      }
+    ],
+    "lesson_ids": [
+      "72ab8ce1-ee7c-4de3-95f8-d6fc58563e3b"
+    ],
+    "lesson_count": 1,
+    "quiz_count": 5,
+    "summary": "Autonomous ingestion sweep targeting Web Security Fundamentals (CORS, XSS, CSRF) across 1 verified sources."
+  },
+  {
     "id": "commit-a91df42",
     "commit_hash": "a91df42",
     "message": "Curriculum Seed: Full-Stack Engineer State & Database Architecture",

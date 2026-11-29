@@ -150,40 +150,102 @@
     "created_at": "2026-11-11T03:25:51.847435+00:00"
   },
   {
-    "id": "29eac41d-f14b-4f82-88ba-aab0756a9044",
-    "user_id": "36ed8a27-693e-479d-8e17-fc6b6c938350",
+    "id": "b68be445-cd20-4aef-a51f-a9692cdc7289",
+    "user_id": "3f7dbe94-63f5-4872-a3c0-8f1be87f13d5",
     "sprint_date": "2026-11-11",
-    "target_skill_id": "6a21c569-5d06-4bec-b54c-bac1d6571609",
-    "target_skill_name": "Vital signs measurement",
+    "target_skill_id": "ca25b3a6-6e5b-46d1-a9b8-42dac286c78d",
+    "target_skill_name": "Discharge teaching",
     "focus_skill_names": [
+      "Wound assessment & dressing",
       "Discharge teaching",
-      "Vital signs measurement",
-      "Specimen collection for labs"
+      "Vital signs measurement"
     ],
     "active_lesson_ids": [
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f",
       "8e10b03a-fea8-44ad-a8e6-0d77e94d0943",
-      "fea1fb77-fb1b-46ba-bb94-f7630cb15b76",
-      "4de02688-2e3f-4a58-92d5-e2ad73098c09"
+      "fea1fb77-fb1b-46ba-bb94-f7630cb15b76"
     ],
     "reserve_lesson_ids": [
       "363c9034-1b47-4ac8-b5a6-2ca6bb6411ab",
       "34afd917-9edf-436e-9fbd-820811d90517",
-      "448db73e-87ff-42c0-a6b1-98fffa0ac938"
+      "4de02688-2e3f-4a58-92d5-e2ad73098c09"
     ],
     "lesson_ids": [
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f",
       "8e10b03a-fea8-44ad-a8e6-0d77e94d0943",
+      "fea1fb77-fb1b-46ba-bb94-f7630cb15b76"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-11T13:30:45.202252+00:00"
+  },
+  {
+    "id": "3b95af32-d4ef-4415-b4af-7a1acb562edb",
+    "user_id": "36ed8a27-693e-479d-8e17-fc6b6c938350",
+    "sprint_date": "2026-11-12",
+    "target_skill_id": "6a21c569-5d06-4bec-b54c-bac1d6571609",
+    "target_skill_name": "Vital signs measurement",
+    "focus_skill_names": [
+      "Telemetry monitoring response",
+      "Vital signs measurement",
+      "Discharge teaching"
+    ],
+    "active_lesson_ids": [
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
+      "363c9034-1b47-4ac8-b5a6-2ca6bb6411ab",
+      "8e10b03a-fea8-44ad-a8e6-0d77e94d0943"
+    ],
+    "reserve_lesson_ids": [
       "fea1fb77-fb1b-46ba-bb94-f7630cb15b76",
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f",
+      "4de02688-2e3f-4a58-92d5-e2ad73098c09"
+    ],
+    "lesson_ids": [
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
+      "363c9034-1b47-4ac8-b5a6-2ca6bb6411ab",
+      "8e10b03a-fea8-44ad-a8e6-0d77e94d0943"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-12T03:02:15.183481+00:00"
+  },
+  {
+    "id": "2938d5b3-49b5-4ccd-93f4-f82209eadec4",
+    "user_id": "3f7dbe94-63f5-4872-a3c0-8f1be87f13d5",
+    "sprint_date": "2026-11-12",
+    "target_skill_id": "b4b52d3f-0964-47ff-a66b-e42a544a6978",
+    "target_skill_name": "Telemetry monitoring response",
+    "focus_skill_names": [
+      "Wound assessment & dressing",
+      "Telemetry monitoring response",
+      "Specimen collection for labs"
+    ],
+    "active_lesson_ids": [
+      "c7ff33e1-d02b-4fd2-9916-9d57d3d08495",
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
+      "4de02688-2e3f-4a58-92d5-e2ad73098c09"
+    ],
+    "reserve_lesson_ids": [
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f",
+      "363c9034-1b47-4ac8-b5a6-2ca6bb6411ab",
+      "8e10b03a-fea8-44ad-a8e6-0d77e94d0943"
+    ],
+    "lesson_ids": [
+      "c7ff33e1-d02b-4fd2-9916-9d57d3d08495",
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
       "4de02688-2e3f-4a58-92d5-e2ad73098c09"
     ],
     "passed_lesson_ids": [],
     "rerolls_used": 0,
     "is_completed": false,
-    "created_at": "2026-11-11T08:32:49.544894+00:00"
+    "created_at": "2026-11-12T03:02:46.000794+00:00"
   },
   {
-    "id": "c1ab829d-57de-4e68-8f6f-eb10f0271627",
+    "id": "b35a6c74-e616-4577-a84d-4f9bf355b39d",
     "user_id": "cd6a2ada-186a-4153-b4ca-324973c4e88e",
-    "sprint_date": "2026-11-11",
+    "sprint_date": "2026-11-12",
     "target_skill_id": "813147aa-58df-43ea-a7d4-3a0230dc1fbf",
     "target_skill_name": "System Architecture & Design Patterns",
     "focus_skill_names": [
@@ -194,67 +256,67 @@
     "active_lesson_ids": [
       "2e294281-6c79-40f6-8b5e-d06d3a066e43",
       "05c33e93-6c96-405c-bbf8-f2c40723c38b",
-      "a8cac6c2-6353-440e-9e7e-70fba9d7d34d"
+      "b6e9eb34-dea6-457d-91fd-8d1a6eef169b"
     ],
     "reserve_lesson_ids": [
       "b67b36ab-117d-4f6d-aa1a-ded4cf6ea1f2",
-      "b6e9eb34-dea6-457d-91fd-8d1a6eef169b",
-      "da74585b-c13d-4e5f-98f2-69a55e2d994b"
+      "a8cac6c2-6353-440e-9e7e-70fba9d7d34d",
+      "3a14d734-3f1d-48ad-8557-838fedf7b88c"
     ],
     "lesson_ids": [
       "2e294281-6c79-40f6-8b5e-d06d3a066e43",
       "05c33e93-6c96-405c-bbf8-f2c40723c38b",
-      "a8cac6c2-6353-440e-9e7e-70fba9d7d34d"
+      "b6e9eb34-dea6-457d-91fd-8d1a6eef169b"
     ],
     "passed_lesson_ids": [],
     "rerolls_used": 0,
     "is_completed": false,
-    "created_at": "2026-11-11T08:33:24.354766+00:00"
+    "created_at": "2026-11-12T03:02:53.145759+00:00"
   },
   {
-    "id": "cf1d3ffe-3aa3-489a-a23a-1aee1e55a866",
+    "id": "a6b82367-1df0-4b90-92ab-190dc59c08f4",
     "user_id": "7f9bf7ac-829a-4cac-b12c-d0bf83695ea5",
-    "sprint_date": "2026-11-11",
+    "sprint_date": "2026-11-12",
     "target_skill_id": "12747a70-e40f-4628-be18-f0e5efb67776",
     "target_skill_name": "JavaScript (ES6+)",
     "focus_skill_names": [
-      "Frontend Frameworks (React / Vue)",
-      "Node.js & Server Basics",
-      "HTML5 & Semantic Markup"
+      "HTML5 & Semantic Markup",
+      "JavaScript (ES6+)",
+      "Frontend Frameworks (React / Vue)"
     ],
     "active_lesson_ids": [
-      "9c6c9466-7c97-4410-8dd1-515f43cee1d5",
-      "6e367be2-ae54-409f-982b-7c9044d6379f",
-      "9e4cb87d-a21a-4fca-9999-94574b7a0a1e"
+      "b514aa03-660f-4ff5-8fd3-0fcfd74e39df",
+      "d4430e5e-467f-4dae-ad81-c732e55ec30e",
+      "9c6c9466-7c97-4410-8dd1-515f43cee1d5"
     ],
     "reserve_lesson_ids": [
-      "e347a7e4-39c6-40a7-bf12-101dd660fe44",
-      "b514aa03-660f-4ff5-8fd3-0fcfd74e39df",
-      "d4430e5e-467f-4dae-ad81-c732e55ec30e"
+      "6e367be2-ae54-409f-982b-7c9044d6379f",
+      "9e4cb87d-a21a-4fca-9999-94574b7a0a1e",
+      "e347a7e4-39c6-40a7-bf12-101dd660fe44"
     ],
     "lesson_ids": [
-      "9c6c9466-7c97-4410-8dd1-515f43cee1d5",
-      "6e367be2-ae54-409f-982b-7c9044d6379f",
-      "9e4cb87d-a21a-4fca-9999-94574b7a0a1e"
+      "b514aa03-660f-4ff5-8fd3-0fcfd74e39df",
+      "d4430e5e-467f-4dae-ad81-c732e55ec30e",
+      "9c6c9466-7c97-4410-8dd1-515f43cee1d5"
     ],
     "passed_lesson_ids": [],
     "rerolls_used": 0,
     "is_completed": false,
-    "created_at": "2026-11-11T08:33:33.863693+00:00"
+    "created_at": "2026-11-12T03:03:00.098499+00:00"
   },
   {
-    "id": "de2fd0ea-3d83-415c-8a04-285327f6cbe3",
+    "id": "2cadca8a-be7a-4904-90ed-e00a7da600e3",
     "user_id": "e8691450-dfee-448e-9f97-0fa1958458a1",
-    "sprint_date": "2026-11-11",
+    "sprint_date": "2026-11-12",
     "target_skill_id": "5f59b6f5-6987-4f85-81a0-ec7ef5600a9c",
     "target_skill_name": "Administration and Management",
     "focus_skill_names": [
       "Computers and Electronics"
     ],
     "active_lesson_ids": [
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
       "a8cac6c2-6353-440e-9e7e-70fba9d7d34d",
-      "8e10b03a-fea8-44ad-a8e6-0d77e94d0943",
-      "448db73e-87ff-42c0-a6b1-98fffa0ac938"
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f"
     ],
     "reserve_lesson_ids": [
       "34afd917-9edf-436e-9fbd-820811d90517",
@@ -262,13 +324,199 @@
       "363c9034-1b47-4ac8-b5a6-2ca6bb6411ab"
     ],
     "lesson_ids": [
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
       "a8cac6c2-6353-440e-9e7e-70fba9d7d34d",
-      "8e10b03a-fea8-44ad-a8e6-0d77e94d0943",
-      "448db73e-87ff-42c0-a6b1-98fffa0ac938"
+      "5f85fcb6-5398-44d2-b431-64fdb653fa3f"
     ],
     "passed_lesson_ids": [],
     "rerolls_used": 0,
     "is_completed": false,
-    "created_at": "2026-11-11T08:34:42.304311+00:00"
+    "created_at": "2026-11-12T03:03:44.683940+00:00"
+  },
+  {
+    "id": "e63825d1-0821-404f-8c2d-4b7c147a910c",
+    "user_id": "36ed8a27-693e-479d-8e17-fc6b6c938350",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "b81375c3-a7bf-4919-89ed-3256f11227df",
+    "target_skill_name": "Wound assessment & dressing",
+    "focus_skill_names": [
+      "Pain assessment scoring",
+      "Telemetry monitoring response",
+      "IV catheter insertion"
+    ],
+    "active_lesson_ids": [
+      "19d00f24-6fea-4f78-b5ac-cb7b8b7bcc3d",
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
+      "e583d27a-20cc-4686-89f8-c05f2ea6e63d"
+    ],
+    "reserve_lesson_ids": [
+      "630fbabd-8fee-4243-b359-14caa50045fc",
+      "98a41609-3525-4c60-87d0-8892d18145f4",
+      "0617d45f-32ac-40c0-92ad-b997378910a7"
+    ],
+    "lesson_ids": [
+      "19d00f24-6fea-4f78-b5ac-cb7b8b7bcc3d",
+      "a4f4b06c-5c7f-4477-9161-0ec450e71284",
+      "e583d27a-20cc-4686-89f8-c05f2ea6e63d"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:02:20.986184+00:00"
+  },
+  {
+    "id": "91f2ffc0-b614-4c9f-b0f8-9b63926e71f5",
+    "user_id": "3f7dbe94-63f5-4872-a3c0-8f1be87f13d5",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "99134e5e-8391-4b46-97d9-98435699fe05",
+    "target_skill_name": "IV catheter insertion",
+    "focus_skill_names": [
+      "Pain assessment scoring",
+      "IV catheter insertion",
+      "Vital signs measurement"
+    ],
+    "active_lesson_ids": [
+      "98a41609-3525-4c60-87d0-8892d18145f4",
+      "e583d27a-20cc-4686-89f8-c05f2ea6e63d",
+      "fea1fb77-fb1b-46ba-bb94-f7630cb15b76"
+    ],
+    "reserve_lesson_ids": [
+      "19d00f24-6fea-4f78-b5ac-cb7b8b7bcc3d",
+      "0617d45f-32ac-40c0-92ad-b997378910a7",
+      "40a59140-2015-4dcb-8f54-ab4c56849030"
+    ],
+    "lesson_ids": [
+      "98a41609-3525-4c60-87d0-8892d18145f4",
+      "e583d27a-20cc-4686-89f8-c05f2ea6e63d",
+      "fea1fb77-fb1b-46ba-bb94-f7630cb15b76"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:02:29.519031+00:00"
+  },
+  {
+    "id": "acba0556-8f8d-4eba-8359-63775cc9f486",
+    "user_id": "cd6a2ada-186a-4153-b4ca-324973c4e88e",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "1cba104f-7947-429c-8fa6-1f8729ea287a",
+    "target_skill_name": "RESTful API Design & Integration",
+    "focus_skill_names": [
+      "RESTful API Design & Integration",
+      "Object-Oriented & Functional Programming",
+      "Relational Databases & SQL"
+    ],
+    "active_lesson_ids": [
+      "b7bd95d1-3888-4887-8f6e-9fdb2161c32e",
+      "548d4722-ac10-4a0e-b79e-27e53a3c2ebb",
+      "fa836a59-8846-4c76-af27-f2de4fdb70d1"
+    ],
+    "reserve_lesson_ids": [
+      "7739a35f-3202-47e7-9b72-f23944d11a8b",
+      "091c4544-4079-499c-9687-bd1aad8c52ea",
+      "29d7a5f4-c6cb-4033-aaa2-8cea66f16a5e"
+    ],
+    "lesson_ids": [
+      "b7bd95d1-3888-4887-8f6e-9fdb2161c32e",
+      "548d4722-ac10-4a0e-b79e-27e53a3c2ebb",
+      "fa836a59-8846-4c76-af27-f2de4fdb70d1"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:02:40.160454+00:00"
+  },
+  {
+    "id": "c42f51fb-c65c-4c25-ba06-65176b0b62d5",
+    "user_id": "52da32d6-b572-4bab-a466-41426b642b4f",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "56d6661b-02f3-4102-be90-11b99409022c",
+    "target_skill_name": "Statistical Analysis & Hypothesis Testing",
+    "focus_skill_names": [
+      "SQL & Relational Database Querying",
+      "data mining",
+      "Statistical Analysis & Hypothesis Testing"
+    ],
+    "active_lesson_ids": [
+      "4ff66e4c-bbf1-4dff-b03d-8b5bf481460a",
+      "051dee4c-c2dc-4384-9180-4ffb8d015358",
+      "d2ffa8d7-26fe-46df-9152-aee55b35cedb"
+    ],
+    "reserve_lesson_ids": [
+      "d4792064-afa2-41f8-83d8-0b4c990e2814",
+      "6a239307-8379-4cde-963e-77eee727c4ac",
+      "1e6b4549-9da6-47f2-9b03-982c83955cb1"
+    ],
+    "lesson_ids": [
+      "4ff66e4c-bbf1-4dff-b03d-8b5bf481460a",
+      "051dee4c-c2dc-4384-9180-4ffb8d015358",
+      "d2ffa8d7-26fe-46df-9152-aee55b35cedb"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:02:46.814530+00:00"
+  },
+  {
+    "id": "80c8feac-5aa6-4beb-b79f-3e67efbeba8f",
+    "user_id": "7f9bf7ac-829a-4cac-b12c-d0bf83695ea5",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "1cb82c63-0da1-4cfc-bfe9-9f4d8cae573c",
+    "target_skill_name": "TypeScript",
+    "focus_skill_names": [
+      "CSS3 & Responsive Layouts (Flexbox/Grid)",
+      "Frontend Frameworks (React / Vue)",
+      "Node.js & Server Basics"
+    ],
+    "active_lesson_ids": [
+      "500a70ab-177d-4976-bd0b-aef7c95a857d",
+      "9c6c9466-7c97-4410-8dd1-515f43cee1d5",
+      "6e367be2-ae54-409f-982b-7c9044d6379f"
+    ],
+    "reserve_lesson_ids": [
+      "3fb92efc-e769-461e-98f0-05ef13fce1e6",
+      "5da2d8b5-51d6-41ab-908a-d3c6ca9fc7fb",
+      "9e4cb87d-a21a-4fca-9999-94574b7a0a1e"
+    ],
+    "lesson_ids": [
+      "500a70ab-177d-4976-bd0b-aef7c95a857d",
+      "9c6c9466-7c97-4410-8dd1-515f43cee1d5",
+      "6e367be2-ae54-409f-982b-7c9044d6379f"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:02:54.180141+00:00"
+  },
+  {
+    "id": "7df83b18-902d-40d0-bbf5-d05febec19c7",
+    "user_id": "e8691450-dfee-448e-9f97-0fa1958458a1",
+    "sprint_date": "2026-11-17",
+    "target_skill_id": "bc026361-abb6-4c30-a09d-1c02b7ea8b41",
+    "target_skill_name": "Customer and Personal Service",
+    "focus_skill_names": [
+      "Biology",
+      "Customer and Personal Service",
+      "Medicine and Dentistry"
+    ],
+    "active_lesson_ids": [
+      "4b749e0d-4e73-4183-8015-a9ec7d53bd65",
+      "acafa397-b619-4850-8d61-8d98735d698c",
+      "0fcfa5c9-7255-48fc-995c-977f53279cc3"
+    ],
+    "reserve_lesson_ids": [
+      "09c96dd8-a437-4e83-aa6d-786a78dda437",
+      "fe4aef4b-eedb-43cb-b2ec-8ba49262d814",
+      "e6eccbec-a36d-4473-9e9f-6b1457ff071a"
+    ],
+    "lesson_ids": [
+      "4b749e0d-4e73-4183-8015-a9ec7d53bd65",
+      "acafa397-b619-4850-8d61-8d98735d698c",
+      "0fcfa5c9-7255-48fc-995c-977f53279cc3"
+    ],
+    "passed_lesson_ids": [],
+    "rerolls_used": 0,
+    "is_completed": false,
+    "created_at": "2026-11-17T10:03:02.277815+00:00"
   }
 ]

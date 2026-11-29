@@ -1,20 +1,22 @@
 """
 backend/app/core/career_fields.py
 ---------------------------------
-Canonical 6-Field Cognitive Occupational Scope & Modality Specification for Career Beacon:
+Canonical 7-Field Cognitive & Companion Licensing Occupational Scope for Career Beacon:
   1. tech           — Software, Data & Cybersecurity (Core Mastery)
   2. engineering    — Engineering & Applied Physical Systems (Core Mastery)
   3. healthcare     — Healthcare, Biomedical & Clinical Practice (Core Mastery)
   4. science        — Life, Physical & Analytical Sciences (Core Mastery)
   5. finance        — Finance, Accounting & Quantitative Business (Core Mastery)
   6. business_ops   — Business Operations, Management, Legal & Digital Media (Core Mastery)
+  7. trades_safety  — Technical Licensing, Code Compliance & Operational Safety (Companion Track)
 
-Physical, athletic, and purely manual trades (Tier 7) are strictly suppressed:
-Kinesthetic and motor occupations are intercepted via SOC prefix and keyword rules
-and redirected to analytical, clinical, or supervisory counterparts served by
-cognitive micro-learning.
+Purely kinesthetic, athletic, and manual-motor roles (e.g. competitive athletes,
+motor vehicle drivers, manual field labor) are intercepted via SOC prefix and
+word-boundary keyword rules and redirected to analytical, clinical, or
+supervisory counterparts served by cognitive micro-learning.
 """
 
+import re
 from typing import Dict, Any, List, Optional
 
 
@@ -171,7 +173,7 @@ KINESTHETIC_SOC_REDIRECTS: List[Dict[str, Any]] = [
     },
     {
         "prefixes": ("37-20", "37-30", "45-20", "45-40", "47-30"),
-        "keywords": ("janitor", "groundskeep", "bricklayer", "hod carrier", "logger", "farmworker"),
+        "keywords": ("janitor", "groundskeep", "bricklayer", "hod carrier", "timber logger", "logging worker", "farmworker"),
         "reason": (
             "Manual field labor relies on physical execution. "
             "Showing supervisory, engineering, safety compliance, and project management counterparts:"
@@ -217,7 +219,7 @@ def check_kinesthetic_redirect(
     for rule in KINESTHETIC_SOC_REDIRECTS:
         if soc_clean and any(soc_clean.startswith(pref) for pref in rule["prefixes"]):
             return rule
-        if q_low and any(kw in q_low for kw in rule["keywords"]):
+        if q_low and any(re.search(rf"\b{re.escape(kw)}\b", q_low) for kw in rule["keywords"]):
             return rule
     return None
 

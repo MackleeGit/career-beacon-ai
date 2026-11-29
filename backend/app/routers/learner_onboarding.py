@@ -39,8 +39,8 @@ async def _match_canonical_skill_by_vector(
 # ---------------------------------------------------------------------------
 # Input Hygiene & Guardrails (Workstream 2)
 # ---------------------------------------------------------------------------
-# Blocked profanity, insults, slurs, vulgarity, and non-occupational troll tokens
-_BLOCKED_TOKENS = {
+# Blocked profanity, insults, slurs, and vulgarity (rejected anywhere in query)
+_PROFANITY_SLUR_TOKENS = {
     "moron", "morons", "idiot", "idiots", "stupid", "dumb", "dumbass", "retard", "retarded",
     "fool", "loser", "jerk", "clown", "noob", "trash", "garbage", "useless", "nobody",
     "fuck", "fucker", "fucking", "fucked", "motherfucker", "shit", "shitty", "bullshit",
@@ -51,9 +51,15 @@ _BLOCKED_TOKENS = {
     "faggot", "fag", "dyke", "kike", "chink", "spic", "twat", "wanker", "prick", "hoe",
     "thug", "thief", "robber", "burglar", "terrorist", "hitman", "murderer", "killer",
     "scammer", "fraudster", "drugdealer", "cartel", "mafia", "gangster",
-    "asdf", "qwerty", "zxcv", "hjkl", "nothing", "none", "whatever",
-    "idk", "anything", "something", "someone", "human", "person", "adult", "baby",
-    "banana", "potato", "pizza", "burger", "toilet", "monkey", "donkey", "dog", "cat",
+    "asdf", "qwerty", "zxcv", "hjkl",
+}
+
+# Non-occupational nouns/filler only rejected when the ENTIRE query consists of them
+# (so "pizza" alone is blocked, while legitimate titles like "Pizza Chef" or "Dog Trainer" pass)
+_STANDALONE_NON_CAREER_TOKENS = {
+    "nothing", "none", "whatever", "idk", "anything", "something", "someone",
+    "human", "person", "adult", "baby", "banana", "potato", "pizza", "burger",
+    "toilet", "monkey", "donkey", "dog", "cat",
 }
 
 
@@ -92,9 +98,13 @@ def sanitize_career_query(query: str) -> str:
             detail="Please enter a recognizable job title or career goal (e.g., 'Frontend Developer').",
         )
 
-    # Tokenize and check against profanity / insult / vulgar / non-career blocklist
+    # Tokenize and check against profanity / insult / vulgar / standalone non-career blocklist
     tokens = re.findall(r"[a-z]+", clean.lower())
-    if not tokens or any(tok in _BLOCKED_TOKENS for tok in tokens):
+    if (
+        not tokens
+        or any(tok in _PROFANITY_SLUR_TOKENS for tok in tokens)
+        or all(tok in _STANDALONE_NON_CAREER_TOKENS for tok in tokens)
+    ):
         raise HTTPException(
             status_code=400,
             detail="Please enter a valid professional career title or occupation (e.g., 'Data Analyst', 'Civil Engineer').",
@@ -177,6 +187,7 @@ async def _canonical_match_result(career: dict) -> dict:
             "Mathematics", "Science", "Critical Thinking", "Active Learning",
             "Learning Strategies", "Monitoring", "Social Perceptiveness", "Coordination",
             "Persuasion", "Negotiation", "Instructing", "Service Orientation",
+            "Customer and Personal Service",
             "Complex Problem Solving", "Judgment and Decision Making", "Time Management",
             "Management of Personnel Resources", "Management of Financial Resources",
             "Management of Material Resources", "Near Vision", "English Language",
@@ -733,65 +744,6 @@ OUTPUT strictly valid JSON:
 # ---------------------------------------------------------------------------
 # GET /api/onboarding/fields
 # ---------------------------------------------------------------------------
-FIELD_TOP_CAREERS = {
-    "tech": [
-        "Full-Stack Engineer",
-        "Frontend Developer",
-        "Backend Software Engineer",
-        "Data Scientist",
-        "Information Security Analyst",
-        "Database Administrator and Architect",
-    ],
-    "engineering": [
-        "Civil Engineer",
-        "Aerospace Engineer",
-        "Electronic Engineer",
-        "Biomedical Engineer",
-        "Mechanical Engineer",
-        "Electrical Engineer",
-    ],
-    "healthcare": [
-        "Registered Nurse",
-        "Physical Therapist",
-        "Pharmacy Technician",
-        "Advanced Practice Psychiatric Nurse",
-        "General Internal Medicine Physician",
-        "Medical Doctor",
-    ],
-    "science": [
-        "Biochemist and Biophysicist",
-        "Geneticist",
-        "Environmental Scientist and Specialist, Including Health",
-        "Conservation Scientist",
-        "Soil and Plant Scientist",
-        "Animal Scientist",
-    ],
-    "finance": [
-        "Accountant and Auditor",
-        "Actuary",
-        "Financial Analyst",
-        "Financial Manager",
-        "Credit Counselor",
-        "Appraiser and Assessor of Real Estate",
-    ],
-    "business_ops": [
-        "Operations Research Analyst",
-        "Market Research Analyst and Marketing Specialist",
-        "Human Resources Specialist",
-        "Search Marketing Strategist",
-        "Management Analyst",
-        "Project Management Specialist",
-    ],
-    "trades_safety": [
-        "Occupational Health and Safety Specialist",
-        "Construction Manager",
-        "Emergency Management Director",
-        "Transportation, Storage, and Distribution Manager",
-        "Compliance Manager",
-        "Facilities Manager",
-    ],
-}
-
 _CACHED_FIELDS_PAYLOAD: Optional[List[Dict[str, Any]]] = None
 
 @router.get("/fields")
@@ -809,16 +761,27 @@ async def get_onboarding_fields(http_req: Request):
     except Exception:
         pass
 
+    CANONICAL_SOURCES = ("onet", "esco", "dual_sourced", "curated_list")
     res = (
         supabase_client.table("careers")
-        .select("id, title, description, onet_soc_code")
+        .select("id, title, description, onet_soc_code, source_origin, review_status, is_curated")
         .neq("review_status", "rejected")
+        .limit(5000)
         .execute()
     )
-    all_careers = res.data or []
+    all_careers = [
+        c for c in (res.data or [])
+        if (
+            c.get("source_origin") in CANONICAL_SOURCES
+            or c.get("is_curated") is True
+            or c.get("review_status") in ("reviewed", "approved", "curated")
+        )
+    ]
 
     by_field = {fid: [] for fid in CAREER_FIELDS}
     for c in all_careers:
+        if check_kinesthetic_redirect(c.get("title", ""), c.get("onet_soc_code")):
+            continue
         fm = classify_career_field(c.get("title", ""), c.get("onet_soc_code"))
         fid = fm["field_id"]
         if fid in by_field:
@@ -1073,8 +1036,11 @@ async def save_skills(request: SaveSkillsRequest, http_req: Request, background_
                 on_conflict="user_id,skill_id",
             ).execute()
 
-        # 6. Pre-warm Day 1 Daily Drop cleanly from Supabase reservoir in background
+        # 6. Clear any stale sprint for today and pre-warm Day 1 Daily Drop from Supabase reservoir
         try:
+            from datetime import datetime, timezone
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            daily_drop_service._delete_sprint_record(user_id, today_str)
             background_tasks.add_task(daily_drop_service.get_or_create_daily_drop, user_id=user_id)
         except Exception as bg_err:
             print(f"[save-skills] Non-fatal background drop trigger notice: {bg_err}")
@@ -1086,6 +1052,8 @@ async def save_skills(request: SaveSkillsRequest, http_req: Request, background_
             "skills_count": len(user_skills_to_insert),
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         print("[save-skills] Database error:", e)
         raise HTTPException(
@@ -1181,7 +1149,14 @@ async def reset_learner_account(http_req: Request):
         supabase_client.table("user_skills").delete().eq("user_id", user_id).execute()
         # 2. Reset target career in profiles
         supabase_client.table("profiles").update({"target_career_id": None}).eq("id", user_id).execute()
-        # 3. Clean up active mentorship service memory/records
+        # 3. Clear today's daily drop sprint so re-onboarding starts with a clean slate
+        try:
+            from datetime import datetime, timezone
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            daily_drop_service._delete_sprint_record(user_id, today_str)
+        except Exception:
+            pass
+        # 4. Clean up active mentorship service memory/records
         from app.services.mentorship_service import mentorship_service
         mentorship_service.connections = [c for c in mentorship_service.connections if c.get("learner_id") != user_id]
         mentorship_service.sessions = [s for s in mentorship_service.sessions if s.get("learner_id") != user_id]

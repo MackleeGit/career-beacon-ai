@@ -153,9 +153,12 @@ export default function MentorOnboarding({ user, userProfile, onComplete }) {
   };
 
   const toggleSelectSkill = (skill) => {
+    const targetId = skill.id || skill.skill_id;
     setExpertise((prev) => {
       const exists = prev.some(
-        (s) => (s.id && skill.id && s.id === skill.id) || s.name.toLowerCase() === skill.name.toLowerCase()
+        (s) =>
+          ((s.skill_id || s.id) && targetId && (s.skill_id || s.id) === targetId) ||
+          s.name.toLowerCase() === skill.name.toLowerCase()
       );
       if (exists) {
         return prev.filter(
@@ -164,7 +167,7 @@ export default function MentorOnboarding({ user, userProfile, onComplete }) {
       }
       return [
         ...prev,
-        { skill_id: skill.id || skill.skill_id || null, name: skill.name, category: skill.category || 'Technical Skills' },
+        { skill_id: targetId || null, name: skill.name, category: skill.category || 'Technical Skills' },
       ];
     });
   };

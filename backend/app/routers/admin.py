@@ -42,7 +42,7 @@ class MentorVerifyPayload(BaseModel):
 class ModerationActionPayload(BaseModel):
     action: str = Field(..., pattern="^(dismiss|delete)$")
     item_id: str
-    item_type: str = Field(..., pattern="^(message|pulse_post|question|answer)$")
+    item_type: str = Field(..., pattern="^(message|pulse_post|question|answer|recommendation)$")
 
 
 # ---------------------------------------------------------------------------
@@ -143,31 +143,28 @@ async def get_pending_careers(http_req: Request):
         )
         careers = res.data or []
 
-        # Attach skills for each pending career
-        results = []
-        for c in careers:
-            cid = c["id"]
+        # Batch-fetch skills for all pending careers in a single query (eliminates N+1 HTTP calls)
+        career_ids = [c["id"] for c in careers if c.get("id")]
+        skills_by_career: Dict[str, List[Dict[str, Any]]] = {}
+        if career_ids:
             sk_res = (
                 supabase_client.table("career_skills")
-                .select("importance, skills(id, name, category)")
-                .eq("career_id", cid)
+                .select("career_id, importance, skills(id, name, category)")
+                .in_("career_id", career_ids)
                 .execute()
             )
-            skills = []
             for row in sk_res.data or []:
+                cid = row.get("career_id")
                 s_obj = row.get("skills")
-                if s_obj:
-                    skills.append({
+                if cid and s_obj:
+                    skills_by_career.setdefault(cid, []).append({
                         "id": s_obj.get("id"),
                         "name": s_obj.get("name"),
                         "category": s_obj.get("category"),
                         "importance": row.get("importance"),
                     })
 
-            results.append({
-                **c,
-                "skills": skills,
-            })
+        results = [{**c, "skills": skills_by_career.get(c["id"], [])} for c in careers]
 
         return {"pending_careers": results, "count": len(results)}
     except Exception as e:
@@ -337,42 +334,9 @@ async def toggle_mentor_verification(mentor_id: str, payload: MentorVerifyPayloa
 
 
 # ---------------------------------------------------------------------------
-# 4. Moderation & Flagged Content (Supabase-Backed + JSON Fallback)
+# 4. Moderation & Flagged Content (Supabase-Backed)
 # ---------------------------------------------------------------------------
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-FLAGGED_FILE = os.path.join(DATA_DIR, "flagged_items.json")
-_FLAGGED_IO_LOCK = threading.RLock()
-
-def _load_local_flagged_items() -> List[Dict[str, Any]]:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with _FLAGGED_IO_LOCK:
-        if os.path.exists(FLAGGED_FILE):
-            try:
-                with open(FLAGGED_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        return data
-            except Exception as e:
-                print(f"[admin-moderation] Error loading flagged items: {e}")
-                return []
-        initial = [
-            {
-                "id": "flag-sample-1",
-                "item_type": "message",
-                "original_item_id": None,
-                "sender_name": "Anonymous User",
-                "target_context": "Direct Message to Mentor",
-                "content_snippet": "Spam promotional link: http://buycrypto-token-fast.biz",
-                "reason": "Suspected spam / external link solicitation",
-                "created_at": "2026-11-01T08:15:00Z",
-                "status": "pending_review",
-            }
-        ]
-        _save_flagged_items(initial)
-        return initial
-
 def _load_flagged_items() -> List[Dict[str, Any]]:
-    local_items = _load_local_flagged_items()
     try:
         res = (
             supabase_client.table("flagged_items")
@@ -381,49 +345,26 @@ def _load_flagged_items() -> List[Dict[str, Any]]:
             .order("created_at", desc=True)
             .execute()
         )
-        if res.data is not None:
-            return res.data
-    except Exception:
-        pass
-    return local_items
-
-def _save_flagged_items(items: List[Dict[str, Any]]) -> None:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with _FLAGGED_IO_LOCK:
-        fd, tmp_path = tempfile.mkstemp(dir=DATA_DIR, suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(items, f, indent=2)
-            os.replace(tmp_path, FLAGGED_FILE)
-        except Exception as e:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-            print(f"[admin-moderation] Failed to save flagged items: {e}")
+        return res.data or []
+    except Exception as e:
+        print(f"[admin-moderation] Error loading flagged items from Supabase: {e}")
+        return []
 
 def record_flagged_item(item: Dict[str, Any]) -> None:
-    try:
-        supabase_client.table("flagged_items").upsert({
-            "id": item["id"],
-            "item_type": item.get("item_type") or "message",
-            "original_item_id": item.get("original_item_id"),
-            "sender_name": item.get("sender_name"),
-            "target_context": item.get("target_context"),
-            "content_snippet": item.get("content_snippet") or "",
-            "reason": item.get("reason"),
-            "status": item.get("status") or "pending_review",
-            "created_at": item.get("created_at") or datetime.now(timezone.utc).isoformat(),
-        }, on_conflict="id").execute()
-    except Exception:
-        pass
-    items = _load_local_flagged_items()
-    items.insert(0, item)
-    _save_flagged_items(items)
+    supabase_client.table("flagged_items").upsert({
+        "id": item["id"],
+        "item_type": item.get("item_type") or "message",
+        "original_item_id": item.get("original_item_id"),
+        "sender_name": item.get("sender_name"),
+        "target_context": item.get("target_context"),
+        "content_snippet": item.get("content_snippet") or "",
+        "reason": item.get("reason"),
+        "status": item.get("status") or "pending_review",
+        "created_at": item.get("created_at") or datetime.now(timezone.utc).isoformat(),
+    }, on_conflict="id").execute()
 
 # Expose _FLAGGED_ITEMS for backward-compatibility with imports
-_FLAGGED_ITEMS = _load_local_flagged_items()
+_FLAGGED_ITEMS: List[Dict[str, Any]] = []
 
 
 @router.get("/moderation/flagged")
@@ -500,16 +441,7 @@ async def act_on_moderation_item(payload: ModerationActionPayload, http_req: Req
                 except Exception as del_err:
                     print(f"[admin-moderation] Non-fatal content delete notice: {del_err}")
 
-        try:
-            supabase_client.table("flagged_items").delete().eq("id", payload.item_id).execute()
-        except Exception:
-            pass
-
-        local_items = _load_local_flagged_items()
-        filtered = [f for f in local_items if f["id"] != payload.item_id]
-        _save_flagged_items(filtered)
-        global _FLAGGED_ITEMS
-        _FLAGGED_ITEMS = filtered
+        supabase_client.table("flagged_items").delete().eq("id", payload.item_id).execute()
         if payload.action == "dismiss":
             msg = "Flag dismissed."
         elif payload.item_type == "recommendation":
@@ -624,7 +556,7 @@ async def get_ingestion_lessons(http_req: Request, limit: int = 50):
         from app.services.content_service import hydrate_micro_content_row
         res = (
             supabase_client.table("micro_content")
-            .select("*")
+            .select("id, title, source_url, summary, content, associated_skill_id, difficulty_level, created_at, updated_at")
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
@@ -774,6 +706,14 @@ async def trigger_ingestion_pipeline(payload: IngestionTriggerPayload, http_req:
         raise HTTPException(status_code=500, detail={"message": str(e), "logs": logs})
 
 
+@router.get("/ingestion/worker-status")
+async def get_ingestion_worker_status(http_req: Request):
+    """Returns live autonomous ingestion worker state, schedule, counters, and terminal logs."""
+    require_admin_role(http_req)
+    from app.services.ingestion_worker import ingestion_worker_service
+    return {"status": "success", "worker": ingestion_worker_service.get_worker_status()}
+
+
 @router.get("/ingestion/priorities")
 async def get_ingestion_priorities(http_req: Request):
     """Returns skills with registered user enrollment ranked by deficit demand and low lesson coverage."""
@@ -809,6 +749,7 @@ async def run_nightly_batch_endpoint(payload: NightlyBatchPayload, http_req: Req
             max_skills=payload.max_skills or 5,
             target_lessons_per_skill=payload.target_lessons_per_skill or 3,
             force_all=payload.force_all or False,
+            trigger_source="manual_nightly_batch",
         )
         return result
     except Exception as e:

@@ -299,7 +299,9 @@ export default function LearnerMentorship({
         .catch(() => {});
     };
     fetchMsgs();
-    const interval = setInterval(fetchMsgs, 4000);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) fetchMsgs();
+    }, 2000);
     return () => {
       isMounted = false;
       clearInterval(interval);

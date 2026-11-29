@@ -1,22 +1,46 @@
 [
   {
-    "id": "flag-978ab80f",
+    "id": "flag-48ce657a",
     "item_type": "pulse_post",
-    "sender_name": "User (20bba44c...)",
+    "original_item_id": "pulse-seed-3",
+    "sender_name": "User (36ed8a27...)",
     "target_context": "Mentor Pulse Feed",
-    "content_snippet": "Why Composite B-Tree Indexes Fail Silently in High-Write PostgreSQL Workloads",
+    "content_snippet": "Mastering the Two-Stage Cooling Protocol & Station Mise en Place Under Rush Load",
     "reason": "Flagged by learner for moderator review",
-    "created_at": "2026-11-10T22:02:16.013949+00:00",
+    "created_at": "2026-11-17T08:28:54.051187+00:00",
     "status": "pending_review"
   },
   {
-    "id": "flag-sample-1",
-    "item_type": "message",
-    "sender_name": "Anonymous User",
-    "target_context": "Direct Message to Mentor",
-    "content_snippet": "Spam promotional link: http://buycrypto-token-fast.biz",
-    "reason": "Suspected spam / external link solicitation",
-    "created_at": "2026-11-01T08:15:00Z",
+    "id": "flag-7e80ae58",
+    "item_type": "pulse_post",
+    "original_item_id": "pulse-seed-4",
+    "sender_name": "User (36ed8a27...)",
+    "target_context": "Mentor Pulse Feed",
+    "content_snippet": "Live Workshop This Thursday: Preventing Data Leakage in Time-Series & Tabular ML",
+    "reason": "Flagged by learner for moderator review",
+    "created_at": "2026-11-17T08:28:53.154228+00:00",
+    "status": "pending_review"
+  },
+  {
+    "id": "flag-7d7a5be4",
+    "item_type": "pulse_post",
+    "original_item_id": "pulse-seed-3",
+    "sender_name": "User (36ed8a27...)",
+    "target_context": "Mentor Pulse Feed",
+    "content_snippet": "Mastering the Two-Stage Cooling Protocol & Station Mise en Place Under Rush Load",
+    "reason": "Flagged by learner for moderator review",
+    "created_at": "2026-11-17T08:28:50.031832+00:00",
+    "status": "pending_review"
+  },
+  {
+    "id": "flag-recom-16e17583",
+    "item_type": "recommendation",
+    "original_item_id": "40a59140-2015-4dcb-8f54-ab4c56849030",
+    "sender_name": "Learner (36ed8a27...)",
+    "target_context": "Learning Sprint (IV Therapy, IV Insertion & Cautions Nursing | Intravenous Insertion DEMO)",
+    "content_snippet": "Lesson: IV Therapy, IV Insertion & Cautions Nursing | Intravenous Insertion DEMO",
+    "reason": "Learner flagged recommendation as irrelevant to their career roadmap.",
+    "created_at": "2026-11-17T08:27:36.034896+00:00",
     "status": "pending_review"
   }
 ]

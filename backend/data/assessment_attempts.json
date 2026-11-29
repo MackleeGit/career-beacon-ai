@@ -248,5 +248,59 @@
     "percentage": 100.0,
     "passed": true,
     "created_at": "2026-11-11T03:42:01.029751+00:00"
+  },
+  {
+    "user_id": "3f7dbe94-63f5-4872-a3c0-8f1be87f13d5",
+    "lesson_id": "79685941-2ad2-47c7-a543-a0f1767d3d76",
+    "skill_id": "00dc8837-7917-4232-a5c9-cd21d070438f",
+    "attempt_number": 1,
+    "answers": {
+      "0": "ACT II vial",
+      "1": "3\u20136",
+      "2": "Single-use grinder with saline",
+      "3": "Sterile cotton tipped applicators",
+      "4": "Collect before capsule incision"
+    },
+    "score": 5,
+    "total": 5,
+    "percentage": 100.0,
+    "passed": true,
+    "created_at": "2026-11-17T05:54:16.937314+00:00"
+  },
+  {
+    "user_id": "3f7dbe94-63f5-4872-a3c0-8f1be87f13d5",
+    "lesson_id": "22e8120e-c4d8-472d-b5bc-bad2a42f2bfb",
+    "skill_id": "7ced6f18-38bb-42c1-9ee7-9c890dc4cf00",
+    "attempt_number": 1,
+    "answers": {
+      "0": "PO",
+      "1": "Right patient, right drug, right dose, right route, right time",
+      "2": "Verify the order with the prescriber before administration",
+      "3": "Clarify the abbreviation with the prescriber",
+      "4": "Perform bedside safety checks and document in real time"
+    },
+    "score": 5,
+    "total": 5,
+    "percentage": 100.0,
+    "passed": true,
+    "created_at": "2026-11-17T06:06:05.286604+00:00"
+  },
+  {
+    "user_id": "36ed8a27-693e-479d-8e17-fc6b6c938350",
+    "lesson_id": "40a59140-2015-4dcb-8f54-ab4c56849030",
+    "skill_id": "99134e5e-8391-4b46-97d9-98435699fe05",
+    "attempt_number": 1,
+    "answers": {
+      "0": "Visual Analog Scale pain scores",
+      "1": "10% spray",
+      "2": "Apply lidocaine 10% spray before insertion",
+      "3": "Yes, benzocaine 20% spray also reduced pain",
+      "4": "Increased pain scores and lower patient satisfaction"
+    },
+    "score": 5,
+    "total": 5,
+    "percentage": 100.0,
+    "passed": true,
+    "created_at": "2026-11-17T08:25:54.125071+00:00"
   }
 ]

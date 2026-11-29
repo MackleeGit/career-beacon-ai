@@ -18,6 +18,7 @@ import {
   getAdminIngestionBatches,
   updateAdminBatchStatus,
   editAdminIngestionLesson,
+  getAdminWorkerStatus,
 } from '../lib/api';
 import ThemeSelector from '../components/ThemeSelector';
 import Toast from '../components/Toast';
@@ -78,6 +79,8 @@ export default function AdminPortal({ user, onSignOut }) {
   const [ingesting, setIngesting] = useState(false);
   const [batchIngesting, setBatchIngesting] = useState(false);
   const [batchPersonalizing, setBatchPersonalizing] = useState(false);
+  const [workerMonitorOpen, setWorkerMonitorOpen] = useState(false);
+  const [workerStatus, setWorkerStatus] = useState(null);
 
   const loadAdminData = async () => {
     setLoading(true);
@@ -235,10 +238,38 @@ export default function AdminPortal({ user, onSignOut }) {
     }
   };
 
+  const [ingestionLoaded, setIngestionLoaded] = useState(false);
+
   useEffect(() => {
     loadAdminData();
-    loadIngestionData();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'ingestion' && !ingestionLoaded) {
+      setIngestionLoaded(true);
+      loadIngestionData();
+    }
+  }, [activeTab, ingestionLoaded]);
+
+  useEffect(() => {
+    if (activeTab !== 'ingestion' || !workerMonitorOpen) return;
+    let active = true;
+    const pollStatus = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await getAdminWorkerStatus();
+        if (active && res?.worker) setWorkerStatus(res.worker);
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
+    pollStatus();
+    const id = setInterval(pollStatus, 2000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [activeTab, workerMonitorOpen]);
 
   const handleApproveCareer = async (careerId, title) => {
     setActionInProgress(true);
@@ -946,6 +977,132 @@ export default function AdminPortal({ user, onSignOut }) {
 
               {ingestionSubTab === 'workers' && (
                 <>
+                  {workerMonitorOpen ? (
+                    <div className="card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px', borderTop: '3px solid var(--accent)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border)', paddingBottom: '14px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => setWorkerMonitorOpen(false)}
+                          >
+                            ← Back to Workers
+                          </button>
+                          <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>Autonomous Ingestion Worker Monitor</h3>
+                          <span
+                            className={`badge ${
+                              workerStatus?.status === 'running'
+                                ? 'badge--warning'
+                                : workerStatus?.status === 'error'
+                                  ? 'badge--danger'
+                                  : 'badge--success'
+                            }`}
+                            style={{ textTransform: 'uppercase', fontSize: '0.68rem' }}
+                          >
+                            {workerStatus?.status || 'idle'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          onClick={handleRunNightlyBatch}
+                          disabled={batchIngesting || ingesting || workerStatus?.status === 'running'}
+                        >
+                          <RefreshCw size={13} className={batchIngesting || workerStatus?.status === 'running' ? 'spin' : ''} />
+                          <span>{batchIngesting || workerStatus?.status === 'running' ? 'Running Ingestion Sweep...' : 'Run Nightly Ingestion Worker'}</span>
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: '20px', alignItems: 'stretch' }}>
+                        {/* Left Column: Cycle Metadata, Schedule & Last Commit */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                          <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                            <strong>Schedule &amp; Pacing:</strong> Every {Math.round((workerStatus?.cadence?.interval_seconds || 14400) / 3600)}h · Max {workerStatus?.cadence?.max_skills || 4} skills/cycle · {workerStatus?.cadence?.inter_attempt_delay_sec ?? 15}s delay · {workerStatus?.cadence?.attempt_timeout_sec ?? 90}s attempt timeout
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.78rem' }}>
+                            <div style={{ padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                              <div style={{ color: 'var(--text-muted)', marginBottom: '2px' }}>Trigger Mode</div>
+                              <div style={{ fontWeight: 650 }}>{workerStatus?.trigger === 'manual_nightly_batch' ? 'Manual Nightly Batch' : 'Autonomous 4h Cycle'}</div>
+                            </div>
+                            <div style={{ padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                              <div style={{ color: 'var(--text-muted)', marginBottom: '2px' }}>Next Scheduled Run</div>
+                              <div style={{ fontWeight: 650 }}>{workerStatus?.next_run_at ? new Date(workerStatus.next_run_at).toLocaleTimeString() : 'Waiting on loop init'}</div>
+                            </div>
+                            <div style={{ padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                              <div style={{ color: 'var(--text-muted)', marginBottom: '2px' }}>Last Started</div>
+                              <div style={{ fontWeight: 650 }}>{workerStatus?.started_at ? new Date(workerStatus.started_at).toLocaleString() : 'No cycle this session'}</div>
+                            </div>
+                            <div style={{ padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
+                              <div style={{ color: 'var(--text-muted)', marginBottom: '2px' }}>Last Finished / Duration</div>
+                              <div style={{ fontWeight: 650 }}>
+                                {workerStatus?.finished_at
+                                  ? `${new Date(workerStatus.finished_at).toLocaleTimeString()}${workerStatus?.duration_seconds != null ? ` (${workerStatus.duration_seconds}s)` : ''}`
+                                  : workerStatus?.status === 'running'
+                                    ? 'In progress...'
+                                    : '—'}
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ padding: '10px 12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)', fontSize: '0.78rem' }}>
+                            <div style={{ color: 'var(--text-muted)', marginBottom: '2px' }}>Current Cycle Outcomes</div>
+                            <div style={{ fontWeight: 650 }}>
+                              {workerStatus?.counters?.seeded ?? 0} seeded · {workerStatus?.counters?.rejected ?? 0} rejected · {workerStatus?.counters?.crashed ?? 0} crashed/timed out
+                            </div>
+                          </div>
+                          {workerStatus?.current_skill && (
+                            <div style={{ fontSize: '0.8rem', padding: '10px 12px', background: 'var(--accent-soft)', borderRadius: 'var(--r-sm)', color: 'var(--text-primary)' }}>
+                              <strong>Active Skill ({workerStatus.skill_index}/{workerStatus.total_skills}):</strong> {workerStatus.current_skill} (Attempt {workerStatus.current_attempt}/{workerStatus.max_attempts || '?'})
+                            </div>
+                          )}
+                          {workerStatus?.last_commit && (
+                            <div style={{ fontSize: '0.78rem', padding: '12px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                              <div style={{ fontWeight: 700, marginBottom: '4px' }}>Last Commit #{workerStatus.last_commit.commit_hash}</div>
+                              <div>{workerStatus.last_commit.skill_name} · {workerStatus.last_commit.lesson_count} seeded</div>
+                              {workerStatus.last_commit.message && (
+                                <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>{workerStatus.last_commit.message}</div>
+                              )}
+                            </div>
+                          )}
+                          {workerStatus?.last_error && (
+                            <div style={{ fontSize: '0.78rem', padding: '10px 12px', background: 'rgba(239,68,68,0.08)', borderRadius: 'var(--r-sm)', color: 'var(--status-danger)' }}>
+                              <strong>Last Error:</strong> {workerStatus.last_error}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Right Column: Live Terminal Listener */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.82rem', fontWeight: 650, color: 'var(--text-primary)' }}>Live Worker Terminal (2s poll)</span>
+                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                              {workerStatus?.logs?.length ? `${workerStatus.logs.length} lines` : 'Standby'}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              background: '#0f172a',
+                              color: '#e2e8f0',
+                              fontFamily: 'monospace',
+                              fontSize: '0.76rem',
+                              padding: '14px',
+                              borderRadius: 'var(--r-sm)',
+                              minHeight: '360px',
+                              maxHeight: '460px',
+                              overflowY: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              lineHeight: 1.55,
+                              flex: 1,
+                            }}
+                          >
+                            {workerStatus?.logs?.length
+                              ? workerStatus.logs.join('\n')
+                              : 'Waiting for next autonomous 4h cycle or click "Run Nightly Ingestion Worker" above to stream live output...'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
                   {/* Action Controls: Nightly Ingestion Worker vs Daily Drop Worker */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
                     {/* Panel 1: Nightly Autonomous Ingestion Worker */}
@@ -960,12 +1117,10 @@ export default function AdminPortal({ user, onSignOut }) {
                       <button
                         type="button"
                         className="btn btn--primary btn--sm"
-                        onClick={handleRunNightlyBatch}
-                        disabled={batchIngesting || ingesting}
+                        onClick={() => setWorkerMonitorOpen(true)}
                         style={{ alignSelf: 'flex-start' }}
                       >
-                        <RefreshCw size={13} className={batchIngesting ? 'spin' : ''} />
-                        <span>{batchIngesting ? 'Running Multi-Skill Ingestion Sweep...' : 'Run Nightly Ingestion Worker'}</span>
+                        <span>Open Worker Monitor</span>
                       </button>
                     </div>
 
@@ -990,7 +1145,7 @@ export default function AdminPortal({ user, onSignOut }) {
                       </button>
                     </div>
 
-                    {/* Panel 3: Live Ingestion Probe (Supervisor Demo) */}
+                  {/* Panel 3: Live Ingestion Probe (Supervisor Demo) */}
                     <div className="card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <div>
                         <span className="badge badge--warning" style={{ marginBottom: '6px', display: 'inline-block' }}>Supervisor Live Demo</span>
@@ -1099,6 +1254,8 @@ export default function AdminPortal({ user, onSignOut }) {
                       )}
                     </div>
                   </div>
+                    </>
+                  )}
                 </>
               )}
 
@@ -1145,20 +1302,19 @@ export default function AdminPortal({ user, onSignOut }) {
                             const idMatchedLessons = ids.length > 0
                               ? reservoirLessons.filter((l) => ids.includes(l.id))
                               : [];
-                            const matchedBySkill = idMatchedLessons.length === 0
+                            const existingReservoirCoverage = ids.length === 0
                               ? reservoirLessons.filter(
                                   (l) =>
                                     (b.skill_id && l.associated_skill_id === b.skill_id) ||
                                     (targetSkillLower && (l.skill_name || '').trim().toLowerCase() === targetSkillLower)
                                 )
                               : [];
-                            const seededLessonsForBatch = idMatchedLessons.length > 0 ? idMatchedLessons : matchedBySkill;
-                            const isSkillFallbackMatch = idMatchedLessons.length === 0 && matchedBySkill.length > 0;
+                            const isZeroLessonCheckpoint = ids.length === 0 && (b.lesson_count ?? 0) === 0;
                             const sources = b.sources || [];
                             const avgTrust = sources.length > 0
-                              ? Math.round((sources.reduce((acc, s) => acc + (s.trust_score ?? 0.95), 0) / sources.length) * 100)
-                              : 95;
-                            const batchLessonTotal = b.lesson_count ?? seededLessonsForBatch.length;
+                              ? `${Math.round((sources.reduce((acc, s) => acc + (s.trust_score ?? 0.95), 0) / sources.length) * 100)}%`
+                              : '—';
+                            const batchLessonTotal = b.lesson_count ?? idMatchedLessons.length;
                             const batchQuizTotal = b.quiz_count ?? (batchLessonTotal * 5);
 
                             return (
@@ -1199,7 +1355,9 @@ export default function AdminPortal({ user, onSignOut }) {
                                   </td>
                                   <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
-                                      {isApproved ? (
+                                      {isZeroLessonCheckpoint ? (
+                                        <span className="badge badge--secondary" style={{ fontSize: '0.7rem' }}>Checkpoint</span>
+                                      ) : isApproved ? (
                                         <button
                                           type="button"
                                           className="btn btn--secondary btn--sm"
@@ -1266,27 +1424,24 @@ export default function AdminPortal({ user, onSignOut }) {
                                           </div>
                                           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', padding: '10px 12px' }}>
                                             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Avg Source Trust</div>
-                                            <div style={{ fontSize: '1.25rem', fontWeight: 750, color: 'var(--status-success)' }}>{avgTrust}%</div>
+                                            <div style={{ fontSize: '1.25rem', fontWeight: 750, color: 'var(--status-success)' }}>{avgTrust}</div>
                                           </div>
                                         </div>
 
                                         {/* What Was Seeded */}
                                         <div>
                                           <h4 style={{ fontSize: '0.84rem', fontWeight: 650, marginBottom: '8px', color: 'var(--text-primary)' }}>
-                                            Seeded Lessons ({seededLessonsForBatch.length})
-                                            {isSkillFallbackMatch && (
-                                              <span style={{ fontWeight: 400, fontSize: '0.74rem', color: 'var(--text-muted)', marginLeft: '8px' }}>
-                                                (Matched by target skill in Supabase reservoir)
-                                              </span>
-                                            )}
+                                            Seeded Lessons ({idMatchedLessons.length})
                                           </h4>
-                                          {seededLessonsForBatch.length === 0 ? (
+                                          {idMatchedLessons.length === 0 ? (
                                             <div style={{ padding: '12px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                                              No matching lesson rows found in the loaded reservoir snapshot for this commit ({b.skill_name}).
+                                              {isZeroLessonCheckpoint
+                                                ? `0 new lessons were seeded in this rotation checkpoint (${b.skill_name}).`
+                                                : `No matching lesson rows found in the loaded reservoir snapshot for this commit (${b.skill_name}).`}
                                             </div>
                                           ) : (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                              {seededLessonsForBatch.map((l) => (
+                                              {idMatchedLessons.map((l) => (
                                                 <div
                                                   key={l.id}
                                                   style={{

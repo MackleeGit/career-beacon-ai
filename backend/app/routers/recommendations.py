@@ -12,6 +12,36 @@ from app.services.daily_drop_service import DailyDropService
 daily_drop_service = DailyDropService()
 
 
+def _strip_quiz_answers_from_lessons(lessons: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Strip answer keys and explanations from quiz payloads before sending to learner clients."""
+    if not lessons:
+        return lessons
+    sanitized = []
+    for lesson in lessons:
+        item = dict(lesson)
+        quizzes = item.get("quizzes")
+        if isinstance(quizzes, list):
+            item["quizzes"] = [
+                {
+                    k: v for k, v in q.items()
+                    if k not in ("answer", "correct_answer", "correct_index", "explanation")
+                }
+                if isinstance(q, dict) else q
+                for q in quizzes
+            ]
+        sanitized.append(item)
+    return sanitized
+
+
+def _sanitize_drop_payload(drop: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(drop, dict):
+        return drop
+    out = dict(drop)
+    if isinstance(out.get("lessons"), list):
+        out["lessons"] = _strip_quiz_answers_from_lessons(out["lessons"])
+    return out
+
+
 class QuizSubmissionRequest(BaseModel):
     user_id: Optional[str] = None
     lesson_id: str
@@ -66,7 +96,7 @@ async def get_current_daily_drop(http_req: Request):
     caller_id = get_verified_user_id(http_req)
     try:
         drop = await daily_drop_service.get_or_create_daily_drop(caller_id)
-        return {"status": "success", "drop": drop}
+        return {"status": "success", "drop": _sanitize_drop_payload(drop)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to load daily drop: {str(e)}")
 
@@ -76,7 +106,7 @@ async def reroll_daily_drop(http_req: Request):
     caller_id = get_verified_user_id(http_req)
     try:
         drop = await daily_drop_service.reroll_daily_drop(caller_id)
-        return {"status": "success", "drop": drop, "message": "Daily drop shuffled to secondary deficit set."}
+        return {"status": "success", "drop": _sanitize_drop_payload(drop), "message": "Daily drop shuffled to secondary deficit set."}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -87,16 +117,16 @@ async def reroll_daily_drop(http_req: Request):
 async def trigger_daily_drop_worker(http_req: Request):
     """
     On-Demand / Debug Daily Update Worker Endpoint:
-    Forces a fresh 5-primary + 5-reserve curation run for the caller, resets today's reroll lock,
-    and returns the newly curated 5-lesson Daily Drop.
+    Forces a fresh primary + reserve curation run for the caller, resets today's reroll lock,
+    and returns the newly curated Daily Drop.
     """
     caller_id = get_verified_user_id(http_req)
     try:
         drop = await daily_drop_service.trigger_daily_worker(caller_id, force_fresh=True)
         return {
             "status": "success",
-            "drop": drop,
-            "message": "Daily update worker executed: 5 primary + reserve lessons calibrated and reroll unlocked.",
+            "drop": _sanitize_drop_payload(drop),
+            "message": "Daily update worker executed: primary + reserve lessons calibrated and reroll unlocked.",
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to run daily drop worker: {str(e)}")
@@ -107,7 +137,7 @@ async def get_user_completed_library(http_req: Request):
     caller_id = get_verified_user_id(http_req)
     try:
         completed = await recommendation_service.get_completed_library_for_user(caller_id)
-        return {"status": "success", "completed_library": completed}
+        return {"status": "success", "completed_library": _strip_quiz_answers_from_lessons(completed)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to load completed library: {str(e)}")
 
@@ -152,8 +182,8 @@ async def get_user_recommendations(
             "count": len(recommendations),
             "offset": offset,
             "limit": limit,
-            "recommendations": recommendations,
-            "completed_library": completed_library,
+            "recommendations": _strip_quiz_answers_from_lessons(recommendations),
+            "completed_library": _strip_quiz_answers_from_lessons(completed_library),
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate recommendations: {str(e)}")

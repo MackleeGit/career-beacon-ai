@@ -500,6 +500,10 @@ export async function getAdminIngestionPriorities() {
   return request('/api/admin/ingestion/priorities');
 }
 
+export async function getAdminWorkerStatus() {
+  return request('/api/admin/ingestion/worker-status');
+}
+
 export async function runAdminNightlyBatch(maxSkills = 5, targetLessonsPerSkill = 3, forceAll = false) {
   return request('/api/admin/ingestion/run-nightly-batch', {
     method: 'POST',
