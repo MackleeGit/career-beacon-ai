@@ -59,4 +59,11 @@ backend/.test-tmp/
 management/log.txt
 backend/scratch/
 management/credentials/
+management/defense/
+management/goal.txt
+management/task.txt
+management/ch5_extracted_raw.txt
+management/presentation_script_and_demo_credentials.md
+docs/MANUEL_NEUER_TEST_SUITE.md
+scratch/
 
