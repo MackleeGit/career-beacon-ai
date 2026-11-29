@@ -99,26 +99,28 @@ def _lesson_matches_career(
     if learner_field == lesson_field:
         return True
 
+    # Also check the lesson's explicit domain_tags / field_id stored in content metadata
+    c_meta = item.get("content")
+    if isinstance(c_meta, str):
+        try:
+            import json as _json
+            c_meta = _json.loads(c_meta)
+        except Exception:
+            c_meta = {}
+    elif not isinstance(c_meta, dict):
+        c_meta = {}
+    lesson_tags = item.get("domain_tags") or c_meta.get("domain_tags")
+    if not lesson_tags:
+        fallback_fid = item.get("field_id") or c_meta.get("field_id")
+        lesson_tags = [fallback_fid] if fallback_fid else []
+    if lesson_tags and learner_field in lesson_tags:
+        return True
+
     # If the lesson teaches one of the learner's explicitly enrolled canonical skills,
     # allow cross-occupation sharing ONLY when the lesson's LLM domain_tags include
     # the learner's canonical career field (prevents e.g. clinical lessons leaking into ops/tech).
     skill_id = item.get("associated_skill_id")
     if enrolled_skill_ids and skill_id in enrolled_skill_ids:
-        from app.core.career_fields import classify_career_field
-        learner_field = classify_career_field(career_title, onet_soc_code)["field_id"]
-        c_meta = item.get("content")
-        if isinstance(c_meta, str):
-            try:
-                import json as _json
-                c_meta = _json.loads(c_meta)
-            except Exception:
-                c_meta = {}
-        elif not isinstance(c_meta, dict):
-            c_meta = {}
-        lesson_tags = item.get("domain_tags") or c_meta.get("domain_tags")
-        if not lesson_tags:
-            fallback_fid = item.get("field_id") or c_meta.get("field_id")
-            lesson_tags = [fallback_fid] if fallback_fid else []
         if lesson_tags:
             return learner_field in lesson_tags
         return True
@@ -153,37 +155,38 @@ SOC_MAJOR_GROUP_DOMAINS: Dict[str, str] = {
 
 RESTRICTED_ADAPTER_DOMAINS: Dict[str, set] = {
     "clinical_science": {"healthcare", "science"},
-    "mdn": {"tech"},
+    "mdn": {"tech", "general"},
     "structured_tutorial": {"tech", "business_admin", "business_finance", "legal", "education", "creative_media", "general"},
-    "owasp": {"tech", "protective_service"},
+    "owasp": {"tech", "protective_service", "general"},
     "osha": {"trades_industrial", "engineering", "healthcare", "transportation", "protective_service", "hospitality_food"},
     "ecfr": {"trades_industrial", "engineering", "healthcare", "transportation", "business_finance", "protective_service", "hospitality_food"},
-    "arxiv": {"tech", "science", "engineering", "business_finance"},
+    "arxiv": {"tech", "science", "engineering", "business_finance", "general"},
     "finance": {"business_finance", "business_admin"},
 }
 
 
 SOC_CLUSTER_ANCHORS: Dict[str, str] = {
     "tech": (
-        "Computer and Information Technology: Software engineer, full-stack engineer, backend developer, frontend developer, "
-        "data scientist, machine learning engineer, devops engineer, cloud architect, cybersecurity analyst, database administrator, "
-        "web development, algorithms, programming, distributed systems."
+        "Computer, Software, AI and Information Security: Software engineer, full-stack developer, backend developer, frontend developer, "
+        "data scientist, machine learning engineer, AI engineer, LLM security, red team cybersecurity engineer, devops engineer, cloud architect, "
+        "cybersecurity analyst, penetration tester, database administrator, web development, algorithms, programming, distributed systems."
     ),
     "protective_service": (
         "Protective Service and Public Safety: Police officer, firefighter, correctional officer, security specialist, "
         "criminal investigator, emergency dispatch, law enforcement."
     ),
     "engineering": (
-        "Architecture and Engineering: Mechanical engineer, civil engineer, electrical engineer, aerospace engineer, "
-        "chemical engineer, industrial engineer, CAD drafting, structural analysis, thermodynamics, robotics hardware."
+        "Architecture, Robotics and Applied Engineering: Mechanical engineer, civil engineer, electrical engineer, aerospace engineer, "
+        "chemical engineer, industrial engineer, autonomous systems engineer, drone robotics engineer, embedded hardware engineer, "
+        "CAD drafting, structural analysis, thermodynamics, robotics hardware."
     ),
     "healthcare": (
         "Healthcare and Medical: Registered nurse, physician, dentist, pharmacist, physical therapist, clinical diagnosis, "
         "patient care, oral surgery, medical therapy, surgical treatment."
     ),
     "science": (
-        "Life, Physical and Social Sciences: Biochemist, geneticist, microbiologist, physicist, chemist, environmental scientist, "
-        "epidemiologist, scientific research, laboratory methodology, molecular biology."
+        "Life, Physical, Sports and Analytical Sciences: Biochemist, geneticist, microbiologist, physicist, chemist, environmental scientist, "
+        "epidemiologist, sports performance analyst, biomechanics scientist, scientific research, laboratory methodology, molecular biology."
     ),
     "business_finance": (
         "Financial Specialists: Accountant, auditor, financial analyst, actuary, investment banker, quantitative analyst, "
@@ -248,7 +251,7 @@ def resolve_career_domain_standard(career_title: str, onet_soc_code: Optional[st
         margin = best_score - second_score
 
         # Calibrated above FastEmbed 0.535 noise floor with top-1 vs top-2 margin guard
-        resolved = best_domain if (best_score >= 0.60 and margin >= 0.005) else "general"
+        resolved = best_domain if (best_score >= 0.56 and margin >= 0.005) else "general"
         _CAREER_DOMAIN_RESOLUTION_CACHE[title_key] = resolved
         return resolved
     except Exception as e:

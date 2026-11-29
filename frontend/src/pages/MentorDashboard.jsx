@@ -56,6 +56,16 @@ import {
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+const SERVED_CAREER_FIELDS = [
+  'Software, Data & Cybersecurity',
+  'Engineering & Applied Physical Systems',
+  'Healthcare, Biomedical & Clinical Practice',
+  'Life, Physical & Analytical Sciences',
+  'Finance, Accounting & Quantitative Business',
+  'Business Operations, Management, Legal & Digital Media',
+  'Technical Licensing, Code Compliance & Operational Safety',
+];
+
 export default function MentorDashboard({ user, userProfile, onRecalibrateCareer }) {
   const [activeTab, setActiveTab] = useState('roster'); // 'roster' | 'qa' | 'pulse' | 'messages' | 'calendar' | 'account'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true); // Closed / compact by default on load
@@ -72,7 +82,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
 
   // Sub-tab toggles
   const [pulseSubTab, setPulseSubTab] = useState('feed'); // 'feed' | 'publish'
-  const [pulseDomainFilter, setPulseDomainFilter] = useState('all'); // 'all' | 'mine'
+  const [pulseDomainFilter, setPulseDomainFilter] = useState('mine'); // 'mine' | 'all'
   const [qaSubTab, setQaSubTab] = useState('answer'); // 'answer' | 'explore'
   const [calendarSubTab, setCalendarSubTab] = useState('upcoming'); // 'upcoming' | 'schedule' | 'history' | 'availability'
 
@@ -477,13 +487,18 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
 
   // Pulse posts filtered by mentor domain if toggled
   const filteredPulsePosts = pulseDomainFilter === 'mine' && mentorProfile?.primary_domain
-    ? pulsePosts.filter((p) => {
-        const matchesDomain = p.primary_domain?.toLowerCase() === mentorProfile.primary_domain?.toLowerCase();
-        const matchesSkill = (p.skill_tags || []).some((tag) =>
-          (mentorProfile.expertise_skills || []).some((esk) => esk.toLowerCase() === tag.toLowerCase())
-        );
-        return matchesDomain || matchesSkill;
-      })
+    ? (() => {
+        const matched = pulsePosts.filter((p) => {
+          const mDom = (mentorProfile.primary_domain || '').toLowerCase();
+          const pDom = (p.primary_domain || '').toLowerCase();
+          const matchesDomain = pDom === mDom || pDom.includes(mDom) || mDom.includes(pDom);
+          const matchesSkill = (p.skill_tags || []).some((tag) =>
+            (mentorProfile.expertise_skills || []).some((esk) => esk.toLowerCase() === tag.toLowerCase())
+          );
+          return matchesDomain || matchesSkill || p.mentor_id === user?.id;
+        });
+        return matched.length > 0 ? matched : pulsePosts;
+      })()
     : pulsePosts;
 
   const navItems = [
@@ -648,6 +663,9 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
               activeConnectionId={selectedConnId}
               onNavigate={(tab, subTab, connId) => {
                 setActiveTab(tab);
+                if (tab === 'calendar' && subTab) setCalendarSubTab(subTab);
+                if (tab === 'qa' && subTab) setQaSubTab(subTab);
+                if (tab === 'pulse' && subTab) setPulseSubTab(subTab);
                 if (connId) setSelectedConnId(connId);
                 if (mobileMenuOpen) setMobileMenuOpen(false);
               }}
@@ -1651,14 +1669,38 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
                           </p>
 
                           <div className="form-group">
-                            <label className="form-label">Endorsed Skill</label>
-                            <input
-                              type="text"
-                              className="input"
-                              placeholder="e.g. System Design, Differential Diagnosis, SQL Optimization"
-                              value={endorseSkill}
-                              onChange={(e) => setEndorseSkill(e.target.value)}
-                            />
+                            <label className="form-label">Endorsed Skill (+15% Mentee Proficiency Boost)</label>
+                            {(() => {
+                              const menteeConn = connections.find((c) => c.learner_id === completingSession.learner_id);
+                              const menteeSkills =
+                                menteeConn?.learner_snapshot?.all_skills ||
+                                menteeConn?.learner_snapshot?.top_skill_gaps ||
+                                [];
+                              const skillOptions = menteeSkills.length > 0
+                                ? menteeSkills
+                                : (mentorProfile?.expertise_skills || []).map((name) => ({ name }));
+                              return (
+                                <select
+                                  className="input"
+                                  value={endorseSkill}
+                                  onChange={(e) => setEndorseSkill(e.target.value)}
+                                  required
+                                >
+                                  <option value="">-- Select mentee skill to endorse (+15%) --</option>
+                                  {completingSession.focus_skill &&
+                                    !skillOptions.some((s) => s.name === completingSession.focus_skill) && (
+                                      <option value={completingSession.focus_skill}>
+                                        {completingSession.focus_skill} (Session Focus)
+                                      </option>
+                                    )}
+                                  {skillOptions.map((s) => (
+                                    <option key={s.name} value={s.name}>
+                                      {s.name}{s.proficiency !== undefined ? ` (Current: ${s.proficiency}%)` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              );
+                            })()}
                           </div>
 
                           <div className="form-group">
@@ -1797,14 +1839,31 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
                       </div>
 
                       <div className="form-group">
-                        <label className="form-label">Focus Skill (Optional)</label>
-                        <input
-                          type="text"
-                          className="input"
-                          placeholder="e.g. System Design, Diagnostic Strategy"
-                          value={bookingSkill}
-                          onChange={(e) => setBookingSkill(e.target.value)}
-                        />
+                        <label className="form-label">Focus Skill (Mentee Roadmap Skill)</label>
+                        {(() => {
+                          const menteeConn = acceptedConnections.find((c) => c.learner_id === bookingMenteeId);
+                          const menteeSkills =
+                            menteeConn?.learner_snapshot?.all_skills ||
+                            menteeConn?.learner_snapshot?.top_skill_gaps ||
+                            [];
+                          const skillOptions = menteeSkills.length > 0
+                            ? menteeSkills
+                            : (mentorProfile?.expertise_skills || []).map((name) => ({ name }));
+                          return (
+                            <select
+                              className="input"
+                              value={bookingSkill}
+                              onChange={(e) => setBookingSkill(e.target.value)}
+                            >
+                              <option value="">General Career Roadmap &amp; Architecture Review</option>
+                              {skillOptions.map((s) => (
+                                <option key={s.name} value={s.name}>
+                                  {s.name}{s.proficiency !== undefined ? ` (Current: ${s.proficiency}%)` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
                       </div>
 
                       <div className="form-group">
@@ -2028,14 +2087,21 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Primary Occupational Domain</label>
-                      <input
-                        type="text"
+                      <label className="form-label">Primary Occupational Field</label>
+                      <select
                         className="input"
-                        placeholder="e.g. Software Architecture, Family Care Medicine"
                         value={accountDomain}
                         onChange={(e) => setAccountDomain(e.target.value)}
-                      />
+                      >
+                        {accountDomain && !SERVED_CAREER_FIELDS.includes(accountDomain) && (
+                          <option value={accountDomain}>{accountDomain}</option>
+                        )}
+                        {SERVED_CAREER_FIELDS.map((fieldLabel) => (
+                          <option key={fieldLabel} value={fieldLabel}>
+                            {fieldLabel}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div className="form-group">

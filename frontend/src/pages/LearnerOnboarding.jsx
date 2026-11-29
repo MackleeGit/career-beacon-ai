@@ -1657,7 +1657,7 @@ export default function Onboarding({ user, onComplete }) {
         _raw_result: result,
       };
       setCandidates([aiOption, ...result.related_candidates]);
-      setScopeRedirectNotice(null);
+      setScopeRedirectNotice(result.scope_redirect_notice || null);
       setPhase('grid');
     } else if (result.status === 'matched' || result.status === 'generated') {
       if (!result.career || !result.skills) {
@@ -1870,7 +1870,7 @@ export default function Onboarding({ user, onComplete }) {
                       _raw_result: result,
                     };
                     setCandidates([aiOption, ...result.related_candidates]);
-                    setScopeRedirectNotice(null);
+                    setScopeRedirectNotice(result.scope_redirect_notice || null);
                     setPhase('grid');
                   } else if (result.status === 'matched' || result.status === 'generated') {
                     setCareer(result.career);

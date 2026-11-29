@@ -187,15 +187,6 @@ export default function LearnerMentorship({
   }, [messages]);
 
   useEffect(() => {
-    if (initialSubTab) {
-      setSubTab(VALID_SUBTABS.includes(initialSubTab) ? initialSubTab : 'matches');
-    }
-    if (initialConnectionId) {
-      setSelectedConnId(initialConnectionId);
-    }
-  }, [initialSubTab, initialConnectionId]);
-
-  useEffect(() => {
     if (prefillQuestion) {
       setSubTab('qa');
       setShowAskModal(true);
@@ -204,8 +195,15 @@ export default function LearnerMentorship({
       setQSkillTag(prefillQuestion.skill_tag || skills[0]?.name || 'General Career');
       setQSourceLesson(prefillQuestion.source_lesson_title || '');
       if (onClearPrefillQuestion) onClearPrefillQuestion();
+      return;
     }
-  }, [prefillQuestion]);
+    if (initialSubTab) {
+      setSubTab(VALID_SUBTABS.includes(initialSubTab) ? initialSubTab : 'matches');
+    }
+    if (initialConnectionId) {
+      setSelectedConnId(initialConnectionId);
+    }
+  }, [initialSubTab, initialConnectionId, prefillQuestion]);
 
   const loadEcosystem = async (force = false) => {
     const cacheMatchesUser = _ecosystemCacheUserId && _ecosystemCacheUserId === user?.id;

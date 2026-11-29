@@ -643,22 +643,34 @@ class DailyDropService:
                     break
 
             sem = asyncio.Semaphore(2)
+            is_cold_career = len(candidates) < DAILY_DROP_SIZE
+            jit_timeout = 20.0 if (is_cold_career or force_worker_topup) else 10.0
 
             async def _gen_one(sk_item: Dict[str, Any], pref_adapters: List[str]):
                 async with sem:
                     try:
+                        sname = sk_item["name"]
+                        fast_subtopic_plan = {
+                            "subtopic_focus": f"{sname} — Core Architecture & Operational Practice",
+                            "target_difficulty": 2 if int(sk_item.get("proficiency", 20)) < 50 else 3,
+                            "search_query": sname,
+                            "preferred_adapters": pref_adapters,
+                            "educational_regard_criteria": f"Must teach concrete technical mechanisms, standards, or workflows for {sname} in {career_title}.",
+                            "planner_source": "jit_direct",
+                        }
                         return await asyncio.wait_for(
                             self.rec_service.content_service.generate_dynamic_lesson_for_skill(
                                 skill_id=sk_item["id"],
-                                skill_name=sk_item["name"],
+                                skill_name=sname,
                                 category=sk_item.get("category", "Core"),
                                 career_title=career_title,
                                 target_proficiency=sk_item.get("proficiency", 20),
                                 career_skill_context=career_skills_map.get(sk_item["id"], {}),
                                 preferred_adapters=pref_adapters,
                                 onet_soc_code=onet_soc_code,
+                                subtopic_plan=fast_subtopic_plan,
                             ),
-                            timeout=12.0 if force_worker_topup else 8.0,
+                            timeout=jit_timeout,
                         )
                     except Exception as e:
                         logger.warning(f"Daily Drop worker ingestion notice for {sk_item.get('name')}: {e}")
@@ -695,36 +707,136 @@ class DailyDropService:
                     if len(candidates) >= (DAILY_DROP_SIZE + RESERVE_DROP_SIZE):
                         break
 
-        # 3C-3. Sibling Career In Same Cognitive Field: NEVER allow cross-domain contamination
+        # 3C-3. Sibling Career In Same Cognitive Field: Vector-Ranked Graceful Fallback (never blind trust-score sorting)
         if len(candidates) < (DAILY_DROP_SIZE + RESERVE_DROP_SIZE):
             from app.services.recommendation_service import resolve_career_domain_standard
             user_domain = resolve_career_domain_standard(career_title, onet_soc_code)
             all_skills_map = self.rec_service.get_cached_all_skills()
 
-            field_res = supabase_client.table("micro_content").select("*").order("source_trust_score", desc=True).limit(60).execute()
-            for item in (field_res.data or []):
+            # Compute semantic query vectors for the learner's target career and enrolled focus skills
+            fallback_queries = [f"Career: {career_title}. Core skills: {', '.join(s['name'] for s in focus_skills[:4])}."]
+            for s in focus_skills[:4]:
+                fallback_queries.append(f"Lesson: {s['name']}. Target Skill: {s['name']}. Career: {career_title}.")
+            try:
+                fallback_q_vecs = await self.rec_service.embedding_service.get_embeddings_batch(fallback_queries)
+            except Exception:
+                fallback_q_vecs = []
+
+            # 1) Query pgvector RPC match_micro_content for the semantically closest lessons in the reservoir
+            rpc_rows: List[Dict[str, Any]] = []
+            if fallback_q_vecs:
+                try:
+                    rpc_res = supabase_client.rpc(
+                        "match_micro_content",
+                        {
+                            "query_embedding": fallback_q_vecs[0],
+                            "match_threshold": 0.45,
+                            "match_count": 60,
+                        },
+                    ).execute()
+                    if rpc_res.data:
+                        rpc_ids = [r["id"] for r in rpc_res.data if r.get("id")]
+                        if rpc_ids:
+                            full_res = supabase_client.table("micro_content").select("*").in_("id", rpc_ids).execute()
+                            rpc_rows = full_res.data or []
+                except Exception:
+                    rpc_rows = []
+
+            # Also pull reservoir rows (total reservoir is ~250 lessons) so domain-specific lessons aren't missed
+            if len(rpc_rows) < 200:
+                seen_r_ids = {r.get("id") for r in rpc_rows}
+                field_res = supabase_client.table("micro_content").select("*").order("source_trust_score", desc=True).limit(300).execute()
+                for r in (field_res.data or []):
+                    if r.get("id") not in seen_r_ids:
+                        rpc_rows.append(r)
+                        seen_r_ids.add(r.get("id"))
+
+            scored_fallbacks: List[tuple] = []
+            enrolled_set = set(s["id"] for s in skills)
+            med_flags = ("vital signs", "pharmacology", "nclex", "nursing", "patient care", "specimen collection", "clinical diagnosis", "dosages", "hospital")
+
+            for item in rpc_rows:
                 lid = item.get("id")
                 sid = item.get("associated_skill_id")
-                sk_name = (all_skills_map.get(sid) or {}).get("name", "")
                 if not lid or lid in seen_cand_ids or lid in excluded:
                     continue
                 if self.rec_service.history_service.has_passed_lesson(user_id, lid):
                     continue
-                # Strict domain boundary verification
                 if not _is_adapter_compatible_with_career(item, career_title, onet_soc_code=onet_soc_code):
                     continue
-                if not _lesson_matches_career(item, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=set(s["id"] for s in skills)):
+                if not _lesson_matches_career(item, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=enrolled_set):
                     continue
-                # Fail-safe anti-contamination guard
                 title_lower = (item.get("title") or "").lower()
                 url_lower = (item.get("source_url") or "").lower()
-                med_flags = ("vital signs", "pharmacology", "nclex", "nursing", "patient care", "specimen collection", "clinical diagnosis", "dosages", "hospital")
                 if user_domain != "healthcare" and any(m in title_lower or m in url_lower for m in med_flags):
                     continue
-                candidates.append(item)
-                seen_cand_ids.add(lid)
-                if len(candidates) >= (DAILY_DROP_SIZE + RESERVE_DROP_SIZE):
+
+                item_emb = item.get("embedding")
+                best_vec_sim = 0.0
+                if fallback_q_vecs and item_emb:
+                    for qv in fallback_q_vecs:
+                        sim = _cosine_similarity(qv, item_emb)
+                        if sim is not None and sim > best_vec_sim:
+                            best_vec_sim = float(sim)
+                item["similarity"] = best_vec_sim if best_vec_sim > 0 else 0.60
+                scored_fallbacks.append((best_vec_sim, float(item.get("source_trust_score") or 0.8), item))
+
+            # Sort strictly by semantic relevance to the learner's career & enrolled skills first!
+            scored_fallbacks.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+            # Tier 1: Strong semantic match (>= 0.58 cosine similarity)
+            for sim_val, _, item in scored_fallbacks:
+                if sim_val < 0.58 and len(candidates) >= DAILY_DROP_SIZE:
                     break
+                if sim_val >= 0.58:
+                    candidates.append(item)
+                    seen_cand_ids.add(item["id"])
+                    if len(candidates) >= (DAILY_DROP_SIZE + RESERVE_DROP_SIZE):
+                        break
+
+            # Tier 2: Graceful guarantee so user is NEVER left with < 3 lessons in their drop,
+            # taking the highest-similarity same-field lessons available.
+            if len(candidates) < DAILY_DROP_SIZE:
+                for sim_val, _, item in scored_fallbacks:
+                    if item["id"] in seen_cand_ids:
+                        continue
+                    candidates.append(item)
+                    seen_cand_ids.add(item["id"])
+                    if len(candidates) >= DAILY_DROP_SIZE:
+                        break
+
+            # Tier 3: Ultimate safety net — if the learner's exact field had fewer than 3 lessons in the entire reservoir,
+            # pick the semantically closest lessons across adjacent compatible fields (excluding clinical/medical contamination)
+            # so a learner is NEVER left with < 3 cards.
+            if len(candidates) < DAILY_DROP_SIZE and rpc_rows:
+                adj_scored: List[tuple] = []
+                for item in rpc_rows:
+                    lid = item.get("id")
+                    if not lid or lid in seen_cand_ids or lid in excluded:
+                        continue
+                    if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                        continue
+                    title_lower = (item.get("title") or "").lower()
+                    url_lower = (item.get("source_url") or "").lower()
+                    if user_domain != "healthcare" and any(m in title_lower or m in url_lower for m in med_flags):
+                        continue
+                    item_emb = item.get("embedding")
+                    best_vec_sim = 0.0
+                    if fallback_q_vecs and item_emb:
+                        for qv in fallback_q_vecs:
+                            sim = _cosine_similarity(qv, item_emb)
+                            if sim is not None and sim > best_vec_sim:
+                                best_vec_sim = float(sim)
+                    item["similarity"] = best_vec_sim if best_vec_sim > 0 else 0.55
+                    adj_scored.append((best_vec_sim, float(item.get("source_trust_score") or 0.8), item))
+                adj_scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                for sim_val, _, item in adj_scored:
+                    if item["id"] in seen_cand_ids:
+                        continue
+                    candidates.append(item)
+                    seen_cand_ids.add(item["id"])
+                    if len(candidates) >= DAILY_DROP_SIZE:
+                        break
 
         # 3D. Stage 2 Hybrid RRF + Proficiency Difficulty Fit + History Cooldown Re-Ranking
         if len(candidates) > 1 and focus_skills:

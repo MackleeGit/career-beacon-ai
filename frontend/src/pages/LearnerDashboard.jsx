@@ -312,6 +312,7 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
 
   const handleAskMentorAboutLesson = (questionPayload) => {
     setPrefillMentorQuestion(questionPayload);
+    setMentorshipInitialSubTab('qa');
     setActiveTab('mentorship');
   };
 
@@ -319,7 +320,7 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
     if (tab === 'feed') setFeedInitialSubTab(subTab || 'daily');
     if (tab === 'saved') setFeedInitialSubTab('completed');
     if (tab === 'mentorship') {
-      const validMentorSubTabs = ['matches', 'pulse', 'qa', 'sessions'];
+      const validMentorSubTabs = ['matches', 'pulse', 'qa', 'messages', 'sessions'];
       const targetSub = (subTab && validMentorSubTabs.includes(subTab)) ? subTab : 'matches';
       setMentorshipInitialSubTab(targetSub);
       if (connectionId) setMentorshipInitialConnId(connectionId);

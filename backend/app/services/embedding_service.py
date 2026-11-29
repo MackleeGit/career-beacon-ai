@@ -18,7 +18,36 @@ _CACHE_MAX_SIZE = 4096
 
 # In-memory canonical skill vector cache (skill_id -> 384-d unit vector)
 _canonical_skill_vector_cache: Dict[str, List[float]] = {}
-SKILL_CANONICALIZATION_THRESHOLD = 0.82
+SKILL_CANONICALIZATION_THRESHOLD = 0.87
+
+_SKILL_STOP_TOKENS = {
+    "and", "or", "the", "of", "in", "for", "to", "with", "on", "at", "by", "from",
+    "management", "analysis", "system", "systems", "data", "process", "processes",
+    "development", "design", "operations", "planning", "assessment", "compliance",
+    "training", "service", "services", "control", "monitoring", "evaluation",
+    "implementation", "administration", "strategy", "strategies", "general",
+    "basic", "advanced", "core", "skills", "skill", "technique", "techniques",
+    "load", "weight", "distribution", "risk", "safety", "quality", "performance",
+    "project", "resource", "resources", "policy", "policies", "standard", "standards",
+    "collect", "collection", "report", "reporting", "test", "testing", "education",
+}
+
+
+def _extract_skill_root_tokens(text: str) -> set:
+    import re
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    roots = set()
+    for w in words:
+        if len(w) < 3 or w in _SKILL_STOP_TOKENS:
+            continue
+        # Simple suffix stemming so 'containers'/'containerization' share 'container'
+        for suf in ("ization", "isation", "ment", "tion", "sion", "ing", "ers", "ed", "es", "s"):
+            if len(w) - len(suf) >= 4 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        if w not in _SKILL_STOP_TOKENS:
+            roots.add(w)
+    return roots
 
 
 def _get_model() -> TextEmbedding:
@@ -143,6 +172,7 @@ class EmbeddingService:
                     _canonical_skill_vector_cache[s["id"]] = vec
 
         cand_vec = await self.get_embedding(raw_name.strip())
+        cand_roots = _extract_skill_root_tokens(raw_name)
         best_skill = None
         best_sim = 0.0
         for s in existing_skills:
@@ -150,6 +180,15 @@ class EmbeddingService:
             if not s_vec:
                 continue
             sim = sum(a * b for a, b in zip(cand_vec, s_vec))
+            if sim < threshold:
+                continue
+            # Prevent false O*NET snapping on generic words (e.g. 'Weight Distribution' -> 'Load Weight Distribution'
+            # or 'Cloud Telemetry' -> 'Statistics' / 'collect ICT data'): require either near-identical vector
+            # similarity (>= 0.90) or at least one shared specific domain root token.
+            if sim < 0.94:
+                s_roots = _extract_skill_root_tokens(s.get("name", ""))
+                if not (cand_roots & s_roots):
+                    continue
             if sim > best_sim:
                 best_sim = sim
                 best_skill = s

@@ -607,6 +607,7 @@ async def list_questions(
         search_query=q,
         skill_filter=skill_tag,
         mentor_id=user_id if for_mentor else None,
+        user_id=user_id,
     )
     return {"questions": questions}
 

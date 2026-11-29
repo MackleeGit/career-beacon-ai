@@ -114,6 +114,11 @@ KINESTHETIC_SOC_REDIRECTS: List[Dict[str, Any]] = [
     {
         "prefixes": ("27-2021", "27-2022", "27-2023"),
         "keywords": ("athlete", "footballer", "soccer player", "basketball player", "sprinter", "boxer", "marathon runner"),
+        "semantic_prototypes": (
+            "professional athlete sports player competitor footballer basketballer cricketer swimmer runner cyclist",
+            "martial artist mixed martial arts fighter boxer wrestler kickboxer combat sports competitor",
+            "gymnast weightlifter golfer tennis player rugby player hockey player olympian sportsman",
+        ),
         "reason": (
             "Physical athletic competition relies on kinesthetic motor training rather than digital micro-lessons. "
             "Showing analytical, clinical, and performance-science careers in sports & human performance:"
@@ -144,6 +149,10 @@ KINESTHETIC_SOC_REDIRECTS: List[Dict[str, Any]] = [
     {
         "prefixes": ("53-30", "53-70", "53-60"),
         "keywords": ("bus driver", "truck driver", "delivery driver", "chauffeur", "tractor-trailer", "forklift operator"),
+        "semantic_prototypes": (
+            "motor vehicle driver bus driver truck driver delivery driver chauffeur taxi driver courier",
+            "forklift operator tractor trailer driver heavy vehicle operator",
+        ),
         "reason": (
             "Motor vehicle handling requires physical behind-the-wheel hours. "
             "Showing logistics, fleet operations, and transportation management careers served by Career Beacon:"
@@ -174,6 +183,9 @@ KINESTHETIC_SOC_REDIRECTS: List[Dict[str, Any]] = [
     {
         "prefixes": ("37-20", "37-30", "45-20", "45-40", "47-30"),
         "keywords": ("janitor", "groundskeep", "bricklayer", "hod carrier", "timber logger", "logging worker", "farmworker"),
+        "semantic_prototypes": (
+            "manual physical laborer bricklayer janitor groundskeeper farmworker timber logger construction laborer",
+        ),
         "reason": (
             "Manual field labor relies on physical execution. "
             "Showing supervisory, engineering, safety compliance, and project management counterparts:"
@@ -205,13 +217,49 @@ KINESTHETIC_SOC_REDIRECTS: List[Dict[str, Any]] = [
 ]
 
 
+_ANALYTICAL_CLINICAL_COUNTER_PROTOTYPES = (
+    "sports medicine physician doctor physical therapist exercise physiologist athletic trainer clinician",
+    "sports data analyst performance scientist statistician operations research analyst engineer",
+    "coach scout team manager sports director referee umpire coordinator supervisor",
+)
+
+_ANALYTICAL_MODIFIER_TOKENS = {
+    "analyst", "physician", "doctor", "therapist", "physiologist", "scientist",
+    "statistician", "engineer", "manager", "supervisor", "coordinator", "director",
+    "trainer", "coach", "scout", "architect", "consultant", "specialist", "technician",
+}
+
+_KINESTHETIC_PROTOTYPE_VECS: Optional[List[ Any ]] = None
+_COUNTER_PROTOTYPE_VECS: Optional[List[List[float]]] = None
+
+
+def _ensure_kinesthetic_prototype_vectors() -> None:
+    global _KINESTHETIC_PROTOTYPE_VECS, _COUNTER_PROTOTYPE_VECS
+    if _KINESTHETIC_PROTOTYPE_VECS is not None and _COUNTER_PROTOTYPE_VECS is not None:
+        return
+    try:
+        from app.services.embedding_service import EmbeddingService
+        es = EmbeddingService()
+        proto_pairs = []
+        for rule in KINESTHETIC_SOC_REDIRECTS:
+            for text in rule.get("semantic_prototypes", ()):
+                proto_pairs.append((rule, es.get_embedding_sync(text)))
+        _KINESTHETIC_PROTOTYPE_VECS = proto_pairs
+        _COUNTER_PROTOTYPE_VECS = [es.get_embedding_sync(t) for t in _ANALYTICAL_CLINICAL_COUNTER_PROTOTYPES]
+    except Exception:
+        _KINESTHETIC_PROTOTYPE_VECS = []
+        _COUNTER_PROTOTYPE_VECS = []
+
+
 def check_kinesthetic_redirect(
     query_or_title: str,
     onet_soc_code: Optional[str] = None,
+    query_vector: Optional[List[float]] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Checks whether an occupation or search query belongs to a purely kinesthetic/motor
     category that should be redirected to analytical, clinical, or supervisory tracks.
+    Uses SOC prefixes, lexical matches, and 384-d semantic prototype vector classification.
     """
     soc_clean = str(onet_soc_code or "").strip()
     q_low = (query_or_title or "").strip().lower()
@@ -221,6 +269,33 @@ def check_kinesthetic_redirect(
             return rule
         if q_low and any(re.search(rf"\b{re.escape(kw)}\b", q_low) for kw in rule["keywords"]):
             return rule
+
+    # Semantic vector prototype classification (generalizes to any unseen athletic/motor role)
+    q_tokens = set(re.findall(r"[a-z]+", q_low))
+    if q_low and not (q_tokens & _ANALYTICAL_MODIFIER_TOKENS):
+        try:
+            _ensure_kinesthetic_prototype_vectors()
+            if _KINESTHETIC_PROTOTYPE_VECS and _COUNTER_PROTOTYPE_VECS:
+                vec = query_vector
+                if not vec:
+                    from app.services.embedding_service import EmbeddingService
+                    vec = EmbeddingService().get_embedding_sync(query_or_title.strip())
+                if vec:
+                    best_rule = None
+                    best_kin_sim = 0.0
+                    for rule, p_vec in _KINESTHETIC_PROTOTYPE_VECS:
+                        sim = sum(a * b for a, b in zip(vec, p_vec))
+                        if sim > best_kin_sim:
+                            best_kin_sim = sim
+                            best_rule = rule
+                    best_counter_sim = max(
+                        (sum(a * b for a, b in zip(vec, c_vec)) for c_vec in _COUNTER_PROTOTYPE_VECS),
+                        default=0.0,
+                    )
+                    if best_rule and best_kin_sim >= 0.70 and best_kin_sim > best_counter_sim:
+                        return best_rule
+        except Exception:
+            pass
     return None
 
 

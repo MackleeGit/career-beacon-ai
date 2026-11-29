@@ -85,15 +85,17 @@ export default function NotificationBell({
       const diffMs = startTime - now;
       const diffHours = diffMs / (1000 * 60 * 60);
 
-      // Session upcoming within next 48 hours
-      if (diffHours > -0.75 && diffHours <= 48) {
-        const isUrgent = diffHours <= 2;
+      // Show all upcoming booked sessions (up to 14 days ahead) so newly booked 1:1 sessions immediately notify the mentee & mentor
+      if (diffHours > -0.75 && diffHours <= 336) {
+        const isUrgent = diffHours <= 24;
         const timeLabel =
           diffHours < 0
             ? 'In Progress Now'
             : diffHours < 1
             ? `Starts in ${Math.max(1, Math.round(diffMs / 60000))} minutes`
-            : `In ${Math.round(diffHours)} hours`;
+            : diffHours < 48
+            ? `In ${Math.round(diffHours)} hours`
+            : sess.display_label || startTime.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 
         const otherParty =
           role === 'learner'
@@ -104,10 +106,12 @@ export default function NotificationBell({
           id: `sess-${sess.id}`,
           type: 'session',
           priority: isUrgent ? 'high' : 'normal',
-          title: `1-on-1 Session · ${timeLabel}`,
+          title: `1-on-1 Session Scheduled · ${timeLabel}`,
           body: `"${sess.topic}" with ${otherParty}. Focus: ${sess.focus_skill || 'Career Roadmap'}.`,
           meetingUrl: sess.meeting_url,
-          timestamp: startTime.toISOString(),
+          tab: role === 'learner' ? 'mentorship' : 'calendar',
+          subTab: role === 'learner' ? 'sessions' : 'upcoming',
+          timestamp: sess.created_at || startTime.toISOString(),
           timeLabel,
         });
       }
@@ -182,10 +186,10 @@ export default function NotificationBell({
 
   // Fire toast notifications outside useMemo render phase
   useEffect(() => {
-    const newMsgNotifs = activeNotifications.filter(
-      (n) => n.type === 'message' && !seenMessageIdsRef.current.has(n.id)
+    const newAlertNotifs = activeNotifications.filter(
+      (n) => (n.type === 'message' || n.type === 'session' || n.type === 'connection') && !seenMessageIdsRef.current.has(n.id)
     );
-    newMsgNotifs.forEach((n) => seenMessageIdsRef.current.add(n.id));
+    newAlertNotifs.forEach((n) => seenMessageIdsRef.current.add(n.id));
 
     if (isInitialMountRef.current) {
       isInitialMountRef.current = false;
@@ -193,7 +197,7 @@ export default function NotificationBell({
     }
 
     if (onNotifyToast) {
-      newMsgNotifs.forEach((n) => onNotifyToast(`${n.title}: ${n.body}`));
+      newAlertNotifs.forEach((n) => onNotifyToast(`${n.title}: ${n.body}`));
     }
   }, [activeNotifications, onNotifyToast]);
 

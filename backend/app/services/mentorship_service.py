@@ -797,6 +797,10 @@ class MentorshipService:
                 {"name": g["name"], "proficiency": g["proficiency"]}
                 for g in ctx["gap_skills"][:5]
             ],
+            "all_skills": [
+                {"name": s["name"], "proficiency": s["proficiency"]}
+                for s in ctx["all_skills"]
+            ],
             "avg_proficiency": (
                 int(round(sum(s["proficiency"] for s in ctx["all_skills"]) / len(ctx["all_skills"])))
                 if ctx["all_skills"]
@@ -916,8 +920,24 @@ class MentorshipService:
                 msg for msg in conn_msgs
                 if msg.get("sender_id") != mentor_id and mentor_id not in msg.get("read_by", [msg.get("sender_id")])
             ]
+            snap = dict(c.get("learner_snapshot") or {})
+            if c.get("learner_id") and not snap.get("all_skills"):
+                try:
+                    ctx = self._get_learner_context(c["learner_id"])
+                    if ctx.get("all_skills"):
+                        snap["all_skills"] = [
+                            {"name": s["name"], "proficiency": s["proficiency"]}
+                            for s in ctx["all_skills"]
+                        ]
+                        snap["top_skill_gaps"] = [
+                            {"name": g["name"], "proficiency": g["proficiency"]}
+                            for g in ctx["gap_skills"][:5]
+                        ]
+                except Exception:
+                    pass
             result.append({
                 **c,
+                "learner_snapshot": snap,
                 "last_message": conn_msgs[-1] if conn_msgs else None,
                 "unread_count": len(unread),
                 "unread_messages": unread,
@@ -997,58 +1017,77 @@ class MentorshipService:
     # -----------------------------------------------------------------------
     # 3. Mentor Pulse Feed (LinkedIn-style Industry Updates & Events)
     # -----------------------------------------------------------------------
+    def _resolve_text_field_id(self, text: str) -> str:
+        """Resolves any domain label, career title, or post context into one of the 7 canonical field_ids."""
+        from app.core.career_fields import classify_career_field
+        t_clean = (text or "").strip()
+        if not t_clean:
+            return "business_ops"
+        t_low = t_clean.lower()
+        for fid, meta in CAREER_FIELDS.items():
+            if t_low == fid or t_low == meta["label"].lower() or meta["label"].lower() in t_low:
+                return fid
+        return classify_career_field(t_clean, None)["field_id"]
+
+    def _resolve_user_field_id(self, user_id: Optional[str], store: Dict[str, Any]) -> tuple[Optional[str], set]:
+        """Determines the 7-field `field_id` and skill set for either a mentor or a learner."""
+        if not user_id:
+            return None, set()
+        mentor_obj = next((m for m in store.get("mentors", []) if m.get("mentor_id") == user_id), None)
+        if mentor_obj and mentor_obj.get("primary_domain"):
+            m_field = self._resolve_text_field_id(
+                f"{mentor_obj.get('primary_domain', '')} {mentor_obj.get('headline', '')}"
+            )
+            m_skills = {s.lower().strip() for s in (mentor_obj.get("expertise_skills") or [])}
+            return m_field, m_skills
+        ctx = self._get_learner_context(user_id)
+        if ctx and ctx.get("career_title") and ctx.get("career_title") != "General Career":
+            l_field = self._resolve_text_field_id(ctx["career_title"])
+            l_skills = {s["name"].lower().strip() for s in (ctx.get("all_skills") or [])}
+            return l_field, l_skills
+        return None, set()
+
     def get_pulse_feed(
         self,
         learner_id: Optional[str] = None,
         post_type: Optional[str] = None,
+        include_all_domains: bool = False,
     ) -> List[Dict[str, Any]]:
         store = self._ensure_store()
         posts = list(store.get("pulse_posts", []))
         if post_type and post_type != "all":
             posts = [p for p in posts if p.get("post_type", "").lower() == post_type.lower()]
 
-        if learner_id:
-            ctx = self._get_learner_context(learner_id)
-            learner_skills = {s["name"].lower().strip() for s in ctx["all_skills"]}
-            mentor_vec_map = {
-                m["mentor_id"]: (m.get("domain_vector") or m.get("mentor_vector"))
-                for m in store.get("mentors", [])
-            }
-            learner_tier_query = (
-                f"{ctx['career_title']}. {(ctx.get('career_description') or '').strip()[:240]} "
-                f"Competencies: {', '.join(s['name'] for s in ctx['gap_skills'][:8] or ctx['all_skills'])}."
-            )
-            learner_cached_vec = _embedding_cache.get(learner_tier_query.strip().lower())
-            learner_field_id, _, _, learner_active_tiers = self._resolve_tier_via_centroid(
-                learner_cached_vec,
-                _FIELD_CENTROIDS_CACHE,
-            )
+        user_field_id, user_skills = self._resolve_user_field_id(learner_id, store)
 
+        # Annotate every post with its canonical 7-field ID
+        for p in posts:
+            if not p.get("field_id"):
+                p["field_id"] = self._resolve_text_field_id(
+                    f"{p.get('primary_domain', '')} {p.get('mentor_headline', '')} {' '.join(p.get('skill_tags', []))}"
+                )
+
+        if user_field_id and not include_all_domains:
+            domain_posts = [
+                p for p in posts
+                if p.get("field_id") == user_field_id
+                or p.get("mentor_id") == learner_id
+                or any(t.lower().strip() in user_skills for t in (p.get("skill_tags") or []))
+            ]
+            if domain_posts:
+                posts = domain_posts
+
+        if learner_id:
             def _score_post(post: Dict[str, Any]) -> float:
                 tags = [t.lower().strip() for t in post.get("skill_tags", [])]
                 overlap = sum(
                     1
                     for t in tags
-                    if t in learner_skills
-                    or any(
-                        len(set(t.split()) & set(ls.split())) >= 2
-                        for ls in learner_skills
-                    )
+                    if t in user_skills
+                    or any(len(set(t.split()) & set(ls.split())) >= 2 for ls in user_skills)
                 )
-                author_vec = mentor_vec_map.get(post.get("mentor_id"))
-                tier_bonus = 0.0
-                if author_vec and _FIELD_CENTROIDS_CACHE and learner_field_id:
-                    post_field_id, _, _, _ = self._resolve_tier_via_centroid(
-                        author_vec,
-                        _FIELD_CENTROIDS_CACHE,
-                    )
-                    if post_field_id == learner_field_id:
-                        tier_bonus = 1.5
-                    elif post_field_id in learner_active_tiers:
-                        tier_bonus = 1.0
-                elif author_vec and learner_cached_vec:
-                    tier_bonus = _cosine_similarity(learner_cached_vec, author_vec)
-                return (overlap * 2.0) + tier_bonus + (0.05 * int(post.get("likes_count", 0)))
+                same_field_bonus = 2.0 if (user_field_id and post.get("field_id") == user_field_id) else 0.0
+                return (overlap * 2.0) + same_field_bonus + (0.05 * int(post.get("likes_count", 0)))
 
             posts.sort(key=_score_post, reverse=True)
         else:
@@ -1132,9 +1171,32 @@ class MentorshipService:
         search_query: Optional[str] = None,
         skill_filter: Optional[str] = None,
         mentor_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        include_all_domains: bool = False,
     ) -> List[Dict[str, Any]]:
         store = self._ensure_store()
         questions = list(store.get("questions", []))
+
+        effective_uid = mentor_id or user_id
+        user_field_id, user_skills = self._resolve_user_field_id(effective_uid, store)
+
+        for q in questions:
+            if not q.get("field_id"):
+                q["field_id"] = self._resolve_text_field_id(
+                    f"{q.get('career_title', '')} {q.get('skill_tag', '')}"
+                )
+
+        # Enforce strict 7-field occupational domain isolation by default for both learners and mentors
+        if user_field_id and not include_all_domains:
+            questions = [
+                q for q in questions
+                if q.get("field_id") == user_field_id
+                or q.get("learner_id") == effective_uid
+                or any(
+                    q.get("skill_tag", "").lower() in us or us in q.get("skill_tag", "").lower()
+                    for us in user_skills
+                )
+            ]
 
         if skill_filter and skill_filter.strip() and skill_filter != "all":
             sf = skill_filter.strip().lower()

@@ -24,7 +24,7 @@ from app.middleware.auth_middleware import get_verified_user_id
 
 # In-memory canonical skill vector cache (skill_id -> 384-d unit vector)
 _CANONICAL_SKILL_VECTOR_CACHE: Dict[str, List[float]] = {}
-SKILL_CANONICALIZATION_THRESHOLD = 0.82
+SKILL_CANONICALIZATION_THRESHOLD = 0.85
 
 
 async def _match_canonical_skill_by_vector(
@@ -307,7 +307,7 @@ OUTPUT strictly valid JSON:
                                 sk_id = ins.data[0]["id"]
                                 existing_canonical.append({"id": sk_id, "name": name, "category": cat})
 
-                    if sk_id:
+                    if sk_id and sk_id not in {b["skill_id"] for b in new_batch}:
                         # Save with source_origin='llm' and review_status='unreviewed'
                         # for human-by-exception governance approval.
                         new_batch.append({
@@ -478,6 +478,11 @@ async def search_career(request: CareerSearchRequest, http_req: Request):
         exact_matches = [
             row for row in (exact_res.data or [])
             if _normalized_title_words(row.get("title", "")) == normalized_query
+            and (
+                row.get("source_origin") in CANONICAL_SOURCES
+                or row.get("is_curated") is True
+                or row.get("review_status") in ("reviewed", "approved")
+            )
         ]
         if exact_matches:
             priority = {"dual_sourced": 0, "onet": 1, "esco": 2, "curated_list": 3, "llm": 4}
@@ -613,8 +618,8 @@ Career Beacon serves 7 specific Career Fields:
 
 RULES FOR SCOPE & STRATEGIC REFRAMING:
 - REJECT the query (set "is_valid_career": false) if it is an insult, slur, everyday object, animal, or non-occupational gibberish.
-- If the query is a purely physical/athletic/manual-motor role (e.g., Professional Athlete, Footballer, Bus Driver, Bricklayer), AUTOMATICALLY PIVOT the "title" and "description" to its closest analytical, performance-science, logistics, or supervisory counterpart (e.g., "Sports Performance & Tactical Analyst", "Fleet & Transit Operations Coordinator", "Construction Safety & Project Supervisor").
-- If the query belongs to "trades_safety" (e.g., Electrician, Commercial Pilot, HVAC Technician, Chef), scope all extracted competencies strictly to WRITTEN-EXAM, CODE-COMPLIANCE, DIAGNOSTIC, SCHEMATIC, and SAFETY REGULATION pillars (never physical muscle-memory tasks).
+- If the query is a purely physical/athletic/manual-motor role (e.g., Professional Athlete, Footballer, Mixed Martial Artist, Bus Driver, Bricklayer), AUTOMATICALLY PIVOT the "title" and "description" to its closest analytical, performance-science, logistics, or supervisory counterpart (e.g., "Sports Performance & Tactical Analyst", "Fleet & Transit Operations Coordinator", "Construction Safety & Project Supervisor") AND set "is_kinesthetic_pivot": true and populate "scope_redirect_notice" explaining that physical/kinesthetic execution is redirected to its analytical or operational track.
+- If the query belongs to "trades_safety" (e.g., Electrician, Commercial Pilot, HVAC Technician, Chef), DO NOT set "is_kinesthetic_pivot": true (leave it false and "scope_redirect_notice": null); instead keep the occupation title and scope all extracted competencies strictly to WRITTEN-EXAM, CODE-COMPLIANCE, DIAGNOSTIC, SCHEMATIC, and SAFETY REGULATION pillars (never physical muscle-memory tasks).
 
 Extract exactly 8 to 10 Primary Vocational Competencies for this occupation.
 EACH COMPETENCY MUST SATISFY ALL 4 OBJECTIVE TESTS:
@@ -632,6 +637,8 @@ CATEGORIES (use exactly these names):
 OUTPUT strictly valid JSON:
 {
     "is_valid_career": true,
+    "is_kinesthetic_pivot": false,
+    "scope_redirect_notice": null,
     "field_id": "tech | engineering | healthcare | science | finance | business_ops | trades_safety",
     "title": "Standardized Job Title",
     "description": "One clear sentence describing the occupational scope and responsibilities.",
@@ -723,9 +730,18 @@ OUTPUT strictly valid JSON:
 
     ai_field_id = ai_data.get("field_id")
     ai_field_meta = CAREER_FIELDS.get(ai_field_id) or classify_career_field(ai_data.get("title", ""), None)
+    is_kin_pivot = bool(ai_data.get("is_kinesthetic_pivot"))
+    pivot_notice = ai_data.get("scope_redirect_notice")
+    if is_kin_pivot and not pivot_notice:
+        pivot_notice = (
+            "Physical athletic or manual motor execution relies on kinesthetic training rather than digital micro-lessons. "
+            f"Career Beacon has aligned '{query}' to its analytical and operational counterpart: {ai_data['title']}."
+        )
+    scope_note = pivot_notice or ai_field_meta.get("scope_note")
 
     return {
         "status": "generated",
+        "scope_redirect_notice": pivot_notice,
         "career": {
             "id":               None,
             "title":            ai_data["title"],
@@ -734,6 +750,7 @@ OUTPUT strictly valid JSON:
             "field_id":         ai_field_meta["field_id"],
             "field_label":      ai_field_meta["label"],
             "track_type":       ai_field_meta["track_type"],
+            "scope_note":       scope_note,
             "_pending":         True,
         },
         "skills": pending_skills,
