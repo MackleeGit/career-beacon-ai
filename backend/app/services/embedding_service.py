@@ -182,12 +182,13 @@ class EmbeddingService:
             sim = sum(a * b for a, b in zip(cand_vec, s_vec))
             if sim < threshold:
                 continue
-            # Prevent false O*NET snapping on generic words (e.g. 'Weight Distribution' -> 'Load Weight Distribution'
-            # or 'Cloud Telemetry' -> 'Statistics' / 'collect ICT data'): require either near-identical vector
-            # similarity (>= 0.90) or at least one shared specific domain root token.
-            if sim < 0.94:
+            # Require either near-identical vector meaning (>= 0.93) OR strong vector similarity (>= 0.86)
+            # where the full canonical skill concept is covered (e.g. 'Kubernetes' in 'Kubernetes Cluster Autoscaling',
+            # or >= 2 shared specific domain tokens like 'docker' & 'container'). Prevents 1 generic shared word
+            # like 'cost' or 'aws' from falsely snapping 'Cloud Cost Modeling' -> 'Execute Cost Allocation Calculations'.
+            if sim < 0.93:
                 s_roots = _extract_skill_root_tokens(s.get("name", ""))
-                if not (cand_roots & s_roots):
+                if not s_roots or not (len(cand_roots & s_roots) >= 2 or (len(s_roots) == 1 and s_roots.issubset(cand_roots))):
                     continue
             if sim > best_sim:
                 best_sim = sim

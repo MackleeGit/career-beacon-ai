@@ -243,10 +243,18 @@ FIELD-SPECIFIC EXTRACTION DIRECTIVE:
 {field_directive}
 
 EACH COMPETENCY MUST SATISFY ALL 4 OBJECTIVE TESTS:
-1. COGNITIVE / ANALYTICAL / REGULATORY TASK TEST: Must represent an explicit technical, clinical, analytical, diagnostic, or regulatory task taught and assessed via cognitive instruction (e.g. 'Structural Load Analysis', 'NEC Circuit Load Sizing', 'Pharmacokinetic Dosage Calculation'), NOT a broad knowledge bucket (FAIL: 'Design', 'Science', 'Engineering') and NEVER a purely physical muscle-memory reflex.
+1. COGNITIVE / ANALYTICAL / REGULATORY TASK TEST: Must represent an explicit technical, clinical, analytical, diagnostic, or regulatory competency taught and assessed via cognitive instruction (e.g. 'Structural Load Analysis', 'NEC Circuit Load Sizing', 'Pharmacokinetics'), NOT a broad knowledge bucket (FAIL: 'Design', 'Science', 'Engineering') and NEVER a purely physical muscle-memory reflex.
 2. INDEPENDENT TESTABILITY TEST: Must be assessable via a 5-question technical diagnostic test with definitive right/wrong answers.
 3. DOMAIN EXCLUSIVITY TEST: Must be specific to this profession. Reject cross-occupational generalities (FAIL: 'Active Listening', 'Critical Thinking', 'Computer Literacy', 'Time Management').
 4. ATOMICITY & NO-OVERLAP TEST: No two competencies may share the same underlying technical tools or procedures (FAIL: 'CAD Modeling' AND 'AutoCAD Drafting' in the same list).
+
+DOWNSTREAM SYSTEM USAGE & SEARCH-QUERY NAMING RULE (CRITICAL):
+Each competency "name" is used directly by Career Beacon as:
+- A live search query across academic and technical repositories (arXiv, OpenAlex, PubMed/StatPearls, MDN, OWASP, Microsoft Learn, eCFR, Wikibooks, and YouTube) to fetch real textbooks, documentation, and peer-reviewed papers.
+- A semantic vector anchor for matching against industry mentors' declared expertise.
+Therefore:
+- Frame every skill "name" as a standard, high-hit-rate industry/academic discipline, technical concept, protocol, or methodology (2 to 3 words) that appears verbatim in textbook chapter titles, university syllabi, and documentation.
+- NEVER append narrow bureaucratic task suffixes like "Optimization", "Evaluation", "Formulation", "Policying", "Vitrification Design", "Configuration", or "Execution" (e.g., output "Nuclear Reactor Physics", "Nuclear Fuel Cycle", "Radioactive Waste Management", "Radiation Shielding", "Thermal-Hydraulics" instead of "Radioactive Waste Vitrification Design" or "Criticality Safety Evaluation").
 
 OUTPUT strictly valid JSON:
 {{
@@ -623,10 +631,18 @@ RULES FOR SCOPE & STRATEGIC REFRAMING:
 
 Extract exactly 8 to 10 Primary Vocational Competencies for this occupation.
 EACH COMPETENCY MUST SATISFY ALL 4 OBJECTIVE TESTS:
-1. COGNITIVE / ANALYTICAL / REGULATORY TASK TEST: Must represent an explicit technical, clinical, analytical, diagnostic, or regulatory task taught via instructional material (e.g. 'Composite Restoration Placement', 'Structural Beam Sizing', 'NEC Load Calculation'), NOT a broad knowledge bucket (FAIL: 'Science', 'Communication', 'Healthcare').
+1. COGNITIVE / ANALYTICAL / REGULATORY TASK TEST: Must represent an explicit technical, clinical, analytical, diagnostic, or regulatory competency taught via instructional material (e.g. 'Composite Dental Restorations', 'Structural Beam Analysis', 'NEC Load Calculation'), NOT a broad knowledge bucket (FAIL: 'Science', 'Communication', 'Healthcare').
 2. INDEPENDENT TESTABILITY TEST: Must be assessable via a 5-question technical diagnostic checkpoint with definitive right/wrong answers.
 3. DOMAIN EXCLUSIVITY TEST: Must be specific to this profession. Reject cross-occupational generalities (FAIL: 'Active Listening', 'Critical Thinking', 'Computer Literacy', 'Time Management').
 4. ATOMICITY & NO-OVERLAP TEST: No two competencies may share the same underlying technical tools or procedures.
+
+DOWNSTREAM SYSTEM USAGE & SEARCH-QUERY NAMING RULE (CRITICAL):
+Each competency "name" is used directly by Career Beacon as:
+- A live search query across academic and technical repositories (arXiv, OpenAlex, PubMed/StatPearls, MDN, OWASP, Microsoft Learn, eCFR, Wikibooks, and YouTube) to fetch real textbooks, documentation, and peer-reviewed papers.
+- A semantic vector anchor for matching against industry mentors' declared expertise.
+Therefore:
+- Frame every skill "name" as a standard, high-hit-rate industry/academic discipline, technical concept, protocol, or methodology (2 to 3 words) that appears verbatim in textbook chapter titles, university syllabi, and documentation.
+- NEVER append narrow bureaucratic task suffixes like "Optimization", "Evaluation", "Formulation", "Policying", "Configuration", "Interpretation", or "Execution" (e.g., output "Cloud Disaster Recovery", "IAM Access Control", "VPC Network Architecture", "Nuclear Reactor Physics" instead of "Disaster Recovery Strategy Formulation" or "IAM Least-Privilege Policying").
 
 CATEGORIES (use exactly these names):
 - "Technical": Core specialized execution, analysis, and domain techniques
@@ -670,6 +686,8 @@ OUTPUT strictly valid JSON:
     exact_map = {s["name"].lower().strip(): s for s in existing_skills}
 
     pending_skills = []
+    seen_pending_ids = set()
+    seen_pending_names = set()
     for sk in ai_data.get("skills", []):
         raw_name = sk["name"].strip()
         norm_name = raw_name.lower()
@@ -677,15 +695,17 @@ OUTPUT strictly valid JSON:
         # 1. Exact normalized match
         match = exact_map.get(norm_name)
 
-        # 2. Full-catalog semantic vector deduplication fallback (calibrated sim >= 0.82)
+        # 2. Full-catalog semantic vector deduplication fallback
         if not match and existing_skills:
             try:
                 match = await _match_canonical_skill_by_vector(raw_name, existing_skills)
             except Exception as dedupe_err:
                 print(f"[learner-onboarding] Skill vector deduplication notice: {dedupe_err}")
 
-        if match:
+        if match and match["id"] not in seen_pending_ids and match["name"].strip().lower() not in seen_pending_names:
             source_origin = "esco" if match.get("esco_skill_uri") else ("onet" if match.get("onet_element_id") else "curated_list")
+            seen_pending_ids.add(match["id"])
+            seen_pending_names.add(match["name"].strip().lower())
             pending_skills.append({
                 "id": match["id"],
                 "name": match["name"],
@@ -695,7 +715,8 @@ OUTPUT strictly valid JSON:
                 "provenance_label": "Catalog Standard",
                 "is_canonical": True,
             })
-        else:
+        elif norm_name not in seen_pending_names:
+            seen_pending_names.add(norm_name)
             pending_skills.append({
                 "id": f"temp-{uuid.uuid4().hex[:8]}",
                 "name": raw_name,
@@ -1053,14 +1074,13 @@ async def save_skills(request: SaveSkillsRequest, http_req: Request, background_
                 on_conflict="user_id,skill_id",
             ).execute()
 
-        # 6. Clear any stale sprint for today and pre-warm Day 1 Daily Drop from Supabase reservoir
+        # 6. Clear any stale sprint for today (the dashboard will request daily-drop/current once on mount)
         try:
             from datetime import datetime, timezone
             today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             daily_drop_service._delete_sprint_record(user_id, today_str)
-            background_tasks.add_task(daily_drop_service.get_or_create_daily_drop, user_id=user_id)
         except Exception as bg_err:
-            print(f"[save-skills] Non-fatal background drop trigger notice: {bg_err}")
+            print(f"[save-skills] Non-fatal sprint reset notice: {bg_err}")
 
         return {
             "status": "success",

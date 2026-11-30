@@ -58,7 +58,7 @@ SOURCE_AUTHORITY_WEIGHTS: Dict[str, float] = {
     "arxiv": 0.92,
     "openalex": 0.90,
     "crossref": 0.90,
-    "wikipedia": 0.60,
+    "wikipedia": 0.86,
 }
 
 ACADEMIC_USER_AGENT = "CareerBeacon/2.0 (Academic Career Mentorship Engine; mailto:research@careerbeacon.ai)"
@@ -209,16 +209,26 @@ def validate_source_content(raw_text: str, skill_name: str) -> bool:
         "page does not exist",
         "enable javascript and cookies to continue",
         "access denied",
+        "conference/20",
+        "table of contents",
     ]
     for stub in stubs:
         if stub in lower_text:
             return False
 
-    stop_words = {"the", "and", "for", "with", "from", "into", "using", "skills", "skill", "general", "basic", "advanced"}
-    skill_tokens = [re.sub(r"[^a-zA-Z0-9]", "", t).lower() for t in skill_name.split()]
-    meaningful_tokens = [t for t in skill_tokens if len(t) >= 3 and t not in stop_words]
+    stop_words = {
+        "the", "and", "for", "with", "from", "into", "using", "skills", "skill", "general", "basic", "advanced",
+        "code", "data", "model", "modeling", "system", "systems", "service", "services", "design",
+        "management", "analysis", "strategy", "policy", "control", "controls", "region", "based",
+        "tool", "tools", "standard", "standards", "process", "processes", "optimization", "evaluation",
+        "formulation", "configuration", "architecture", "infrastructure", "security",
+    }
+    raw_tokens = [re.sub(r"[^a-zA-Z0-9]", "", t).lower() for t in skill_name.split()]
+    meaningful_tokens = [t for t in raw_tokens if len(t) >= 3 and t not in stop_words]
+    if not meaningful_tokens:
+        meaningful_tokens = [t for t in raw_tokens if len(t) >= 3 and t not in {"the", "and", "for", "with", "from", "into"}]
     if meaningful_tokens:
-        # Require multiple token matches for multi-token skills to avoid cross-domain collisions
+        # Require >= 1 core non-generic domain token (and 2 when >= 3 non-generic tokens exist)
         min_required = 1 if len(meaningful_tokens) <= 2 else 2
         matches_count = sum(
             1 for token in meaningful_tokens
@@ -523,13 +533,16 @@ class ContentService:
             skill_only_query = f"{distilled} — technical definition, core principles, and methodology".strip()
             cand_snippet = f"{candidate_title}. {candidate_text[:900]}".strip()
 
-            q_vec, sk_vec, c_vec = await self.embedding_service.get_embeddings_batch([target_query, skill_only_query, cand_snippet])
+            q_vec, sk_vec, c_vec, title_vec = await self.embedding_service.get_embeddings_batch(
+                [target_query, skill_only_query, cand_snippet, candidate_title.strip() or distilled]
+            )
             topical_sim = sum(x * y for x, y in zip(q_vec, c_vec))
             skill_sim = sum(x * y for x, y in zip(sk_vec, c_vec))
-            if topical_sim < 0.56 or skill_sim < 0.53:
+            title_sim = sum(x * y for x, y in zip(sk_vec, title_vec))
+            if topical_sim < 0.63 or skill_sim < 0.64 or title_sim < 0.605:
                 logger.debug(
                     f"Vector gate rejected '{candidate_title}' for '{skill_name}' "
-                    f"(topical_sim={topical_sim:.3f}, skill_sim={skill_sim:.3f})"
+                    f"(topical={topical_sim:.3f}, skill={skill_sim:.3f}, title={title_sim:.3f})"
                 )
                 return False
 
@@ -1813,74 +1826,81 @@ NEVER output URLs in `search_query`. Output only clean search keywords.
 
         async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
             # Build 7-Field domain-aware adapter execution order using modular ADAPTER_REGISTRY
+            # Include open_textbook (Wikiversity/Wikibooks) & wikipedia technical reference at the tail
+            # so any legitimate engineering, scientific, clinical, legal, or niche skill finds a real source.
             if field_id == "trades_safety" or domain in ("safety_trades", "transportation"):
-                ordered_names = ["ecfr", "fedreg", "youtube", "openalex"]
+                ordered_names = ["ecfr", "fedreg", "youtube", "open_textbook", "openalex", "wikipedia"]
             elif field_id == "healthcare" or domain == "health":
-                ordered_names = ["clinical_science", "fedreg", "youtube", "openalex"]
+                ordered_names = ["clinical_science", "open_textbook", "youtube", "fedreg", "openalex", "wikipedia"]
             elif field_id == "engineering" or domain == "engineering":
-                ordered_names = ["arxiv", "mslearn", "ecfr", "openalex", "crossref", "youtube"]
+                ordered_names = ["arxiv", "openalex", "open_textbook", "ecfr", "crossref", "mslearn", "youtube", "wikipedia"]
             elif field_id == "finance" or domain == "finance":
-                ordered_names = ["ecfr", "fedreg", "openalex", "crossref", "mslearn", "youtube"]
+                ordered_names = ["ecfr", "openalex", "crossref", "open_textbook", "fedreg", "youtube", "wikipedia"]
             elif field_id == "science" or domain == "science":
-                ordered_names = ["clinical_science", "arxiv", "openalex", "crossref", "youtube"]
+                ordered_names = ["clinical_science", "arxiv", "openalex", "open_textbook", "crossref", "youtube", "wikipedia"]
             elif field_id == "tech" or domain in ("tech", "security"):
                 if domain == "security":
-                    ordered_names = ["owasp", "mdn", "mslearn", "youtube", "arxiv", "openalex"]
+                    ordered_names = ["owasp", "mdn", "mslearn", "open_textbook", "youtube", "arxiv", "openalex", "wikipedia"]
                 else:
-                    ordered_names = ["mdn", "mslearn", "owasp", "youtube", "arxiv", "openalex"]
+                    ordered_names = ["mdn", "mslearn", "owasp", "open_textbook", "youtube", "arxiv", "openalex", "wikipedia"]
             else:
                 # Field 6 (`business_ops`): Operations, Management, Legal & Digital Media
-                ordered_names = ["crossref", "openalex", "mslearn", "fedreg", "youtube"]
+                ordered_names = ["openalex", "crossref", "open_textbook", "mslearn", "fedreg", "youtube", "wikipedia"]
 
-            # If caller requested specific preferred adapters, prioritize them while preserving domain safety
+            # If caller requested specific preferred adapters, prioritize them while keeping domain fallbacks at the tail
             if preferred_adapters:
-                # Map legacy alias 'structured_tutorial' -> 'mslearn', 'osha' -> 'ecfr', 'finance' -> 'openalex'
-                alias_map = {"structured_tutorial": "mslearn", "osha": "ecfr", "finance": "openalex", "open_textbook": "openalex"}
+                alias_map = {"structured_tutorial": "mslearn", "osha": "ecfr", "finance": "openalex"}
                 pref_set = {alias_map.get(p, p) for p in preferred_adapters}
-                ordered_names.sort(key=lambda n: 0 if n in pref_set else 1)
+                # Always keep wikipedia / open_textbook fallback AFTER specialized preferred sources unless explicitly requested
+                ordered_names.sort(key=lambda n: 0 if n in pref_set else (2 if n == "wikipedia" else 1))
+
+            clean_query = distill_skill_query(effective_query)
+            # Also try progressively simplified query (stripping suffixes like Optimization / Evaluation / Design)
+            from app.services.adapters.reference_adapters import _strip_bureaucratic_suffixes
+            query_variants = _strip_bureaucratic_suffixes(clean_query) or [clean_query]
+            primary_query = query_variants[-1] if len(query_variants) > 1 and len(clean_query.split()) >= 4 else clean_query
 
             adapter_order = []
             for name in ordered_names:
                 adapter = get_adapter(name)
                 if adapter:
+                    q_to_use = clean_query if name in ("open_textbook", "wikipedia", "youtube", "mdn", "mslearn") else primary_query
                     adapter_order.append((
                         name,
-                        lambda ad=adapter: ad.fetch(
+                        lambda ad=adapter, q=q_to_use: ad.fetch(
                             client,
-                            effective_query,
+                            q,
                             career_title=career_title,
                             excluded_urls=excluded,
                             field_id=field_id,
                         ),
                     ))
 
-            # Execute adapters in concurrent 2-adapter waves for fast, non-blocking source discovery
+            # Execute adapters in concurrent 2-adapter waves and STRICTLY verify topical relevance BEFORE returning!
             for wave_idx in range(0, len(adapter_order), 2):
                 wave = adapter_order[wave_idx : wave_idx + 2]
                 results = await asyncio.gather(
                     *(fn() for _, fn in wave),
                     return_exceptions=True,
                 )
-                for res in results:
-                    if isinstance(res, dict) and res.get("source_url"):
-                        # If YouTube lecture has short description (< 800 chars), augment with a written companion source
-                        if res.get("source_adapter") == "youtube" and len(res.get("raw_text", "")) < 800:
-                            for name, fn in adapter_order:
-                                if name != "youtube":
-                                    try:
-                                        comp = await fn()
-                                        if isinstance(comp, dict) and comp.get("raw_text"):
-                                            res["raw_text"] = (
-                                                f"{res['raw_text']}\n\n"
-                                                f"Companion Text Reference ({comp.get('source', 'Curated Source')}):\n"
-                                                f"{comp['raw_text']}"
-                                            )
-                                            res["companion_source"] = comp.get("source")
-                                            res["companion_url"] = comp.get("source_url")
-                                            break
-                                    except Exception as ce:
-                                        logger.debug(f"Companion augmentation notice: {ce}")
-                        return res
+                for (ad_name, _), res in zip(wave, results):
+                    if not (isinstance(res, dict) and res.get("source_url") and len((res.get("raw_text") or "").strip()) >= 180):
+                        continue
+                    cand_title = res.get("title") or ""
+                    cand_text = res.get("raw_text") or ""
+                    if not validate_source_content(cand_text, skill_name) and not validate_source_content(cand_text, clean_query):
+                        logger.debug(f"Adapter {ad_name} skipped '{cand_title}' (failed lexical check for '{skill_name}')")
+                        continue
+                    is_relevant = await self.verify_pedagogical_substance(
+                        candidate_title=cand_title,
+                        candidate_text=cand_text,
+                        skill_name=skill_name,
+                        career_title=career_title,
+                    )
+                    if not is_relevant:
+                        logger.warning(f"Adapter {ad_name} rejected off-topic '{cand_title}' for '{skill_name}' ({career_title}) BEFORE synthesis.")
+                        continue
+                    return res
 
         logger.warning(f"No suitable learning source found across modular adapters for '{effective_query}'.")
         return None
@@ -2230,6 +2250,16 @@ Rules:
             except Exception:
                 pass
 
+        # Exclude all globally indexed URLs in `micro_content` (enforces unique `micro_content_source_url_key`
+        # BEFORE spending an LLM synthesis call on an already-used external resource).
+        try:
+            global_urls_res = supabase_client.table("micro_content").select("source_url").limit(1000).execute()
+            for row in (global_urls_res.data or []):
+                if row.get("source_url"):
+                    excluded_urls.add(row["source_url"])
+        except Exception:
+            pass
+
         # If caller did not pass a pre-computed subtopic plan, ask the LLM Planner for 1 non-overlapping subtopic
         active_plan = subtopic_plan
         if not active_plan and self.fetch_live_source_for_skill.__name__ == "fetch_live_source_for_skill":
@@ -2256,9 +2286,11 @@ Rules:
         regard_criteria = active_plan.get("educational_regard_criteria") if isinstance(active_plan, dict) else None
 
         check_topic = f"{skill_name} {planned_query or ''}".strip()
-        for src_attempt in range(2):
+        is_jit_fast = isinstance(active_plan, dict) and active_plan.get("planner_source") == "jit_direct"
+        max_attempts = 1 if is_jit_fast else 2
+        for src_attempt in range(max_attempts):
             # On attempt 1 use planner-preferred adapters; on attempt 2 widen across all domain adapters
-            attempt_adapters = planned_adapters if src_attempt == 0 else None
+            attempt_adapters = None if is_jit_fast else (planned_adapters if src_attempt == 0 else None)
             live_source = None
             if src_attempt == 0 and planned_query and planned_query.strip().lower() != skill_name.strip().lower():
                 live_source = await self.fetch_live_source_for_skill(

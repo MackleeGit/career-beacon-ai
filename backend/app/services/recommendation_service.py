@@ -775,36 +775,8 @@ class RecommendationService:
                 user_skills,
                 key=lambda skill: len(content_by_skill.get(skill["id"], [])),
             )
-        if needs_refill and skills_needing_content:
-            needed_count = 1
-            logger.info(
-                f"Learner {user_id} ({career_title}) has {len(relevant_candidates)}/{limit} relevant lessons; "
-                f"scheduling non-blocking background top-up for {needed_count} skill(s)."
-            )
-            skills_to_generate = skills_needing_content[:needed_count]
-
-            async def _background_topup(skill_list):
-                for s in skill_list:
-                    try:
-                        await asyncio.wait_for(
-                            self.content_service.generate_dynamic_lesson_for_skill(
-                                skill_id=s["id"],
-                                skill_name=s["name"],
-                                category=s.get("category", "Core"),
-                                career_title=career_title,
-                                target_proficiency=s["proficiency"],
-                                career_skill_context=career_skills_map.get(s["id"], {}),
-                            ),
-                            timeout=25.0,
-                        )
-                    except Exception as bg_err:
-                        logger.warning(f"Background recommendation top-up notice for '{s.get('name')}': {bg_err}")
-
-            try:
-                asyncio.create_task(_background_topup(skills_to_generate))
-            except RuntimeError:
-                pass
-
+        # Note: On-demand JIT generation is handled exclusively by DailyDropService._curate_daily_drop
+        # and the background ingestion worker to prevent duplicate concurrent LLM bursts.
         candidates = _filter_candidates_for_career(
             candidates, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=user_skill_ids
         )

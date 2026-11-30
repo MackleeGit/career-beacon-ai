@@ -40,6 +40,21 @@ class LearningHistoryService:
             logger.error(f"Failed fetching assessment_attempts: {e}")
             return []
 
+    def get_passed_lesson_ids(self, user_id: str) -> set:
+        """Fetches all lesson IDs passed by the learner in one batch query (eliminates N+1 DB calls)."""
+        try:
+            res = (
+                supabase_client.table("assessment_attempts")
+                .select("lesson_id")
+                .eq("user_id", user_id)
+                .eq("passed", True)
+                .execute()
+            )
+            return {row["lesson_id"] for row in (res.data or []) if row.get("lesson_id")}
+        except Exception as e:
+            logger.error(f"Failed fetching passed lesson IDs: {e}")
+            return set()
+
     def has_passed_lesson(self, user_id: str, lesson_id: str) -> bool:
         """Returns True if the learner has ever passed this lesson in any historical attempt."""
         try:

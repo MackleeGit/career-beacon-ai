@@ -236,22 +236,12 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
       }
       setOverviewFeed((prev) => ({ ...prev, loading: true, error: null }));
       try {
-        const dropRes = await getCurrentDailyDrop().catch(() => null);
-        if (dropRes?.drop?.lessons?.length && isMounted) {
+        const dropRes = await getCurrentDailyDrop();
+        if (dropRes?.drop && isMounted) {
           setCachedDailyDrop({ userId: user.id, drop: dropRes.drop });
           setOverviewFeed({
-            recommendations: dropRes.drop.lessons.slice(0, 3),
+            recommendations: (dropRes.drop.lessons || []).slice(0, 3),
             completed: [],
-            loading: false,
-            error: null,
-          });
-          return;
-        }
-        const res = await getRecommendations(user.id, 4);
-        if (isMounted) {
-          setOverviewFeed({
-            recommendations: (res.recommendations || []).slice(0, 3),
-            completed: (res.completed_library || []).slice(0, 3),
             loading: false,
             error: null,
           });
@@ -297,7 +287,7 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
       if (typeof document === 'undefined' || !document.hidden) {
         loadNotificationsData();
       }
-    }, 5000);
+    }, 15000);
     return () => {
       isMounted = false;
       clearInterval(interval);

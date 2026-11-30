@@ -232,7 +232,7 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
           setSessions(sessRes.sessions || []);
         }
       } catch {}
-    }, 5000);
+    }, 15000);
     return () => {
       isMounted = false;
       clearInterval(interval);

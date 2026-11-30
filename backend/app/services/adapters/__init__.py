@@ -13,6 +13,7 @@ from app.services.adapters.academic_adapters import (
 )
 from app.services.adapters.regulatory_adapters import ECFRAdapter, FederalRegisterAdapter
 from app.services.adapters.media_adapters import YouTubeLectureAdapter
+from app.services.adapters.reference_adapters import OpenTextbookAdapter, WikipediaReferenceAdapter
 
 _ADAPTER_INSTANCES = [
     YouTubeLectureAdapter(),
@@ -25,6 +26,8 @@ _ADAPTER_INSTANCES = [
     CrossrefAdapter(),
     ECFRAdapter(),
     FederalRegisterAdapter(),
+    OpenTextbookAdapter(),
+    WikipediaReferenceAdapter(),
 ]
 
 ADAPTER_REGISTRY: Dict[str, BaseAdapter] = {a.config.name: a for a in _ADAPTER_INSTANCES}
@@ -49,4 +52,6 @@ __all__ = [
     "CrossrefAdapter",
     "ECFRAdapter",
     "FederalRegisterAdapter",
+    "OpenTextbookAdapter",
+    "WikipediaReferenceAdapter",
 ]

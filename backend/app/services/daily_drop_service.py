@@ -562,6 +562,7 @@ class DailyDropService:
         skill_by_id = {s["id"]: s for s in skills if s.get("id")}
 
         # 3. Fetch existing verified candidate lessons across the learner's focus skills
+        passed_lesson_ids = self.rec_service.history_service.get_passed_lesson_ids(user_id)
         candidates = []
         seen_cand_ids = set()
         if focus_skill_ids:
@@ -576,7 +577,7 @@ class DailyDropService:
                 if not lid or lid in excluded or lid in seen_cand_ids or not sk_obj:
                     continue
                 # Never re-serve a lesson the learner has already passed
-                if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                if lid in passed_lesson_ids:
                     continue
                 if self._verify_lesson_relevance(item, sk_obj["name"], sid, career_title, onet_soc_code=onet_soc_code):
                     candidates.append(item)
@@ -598,7 +599,7 @@ class DailyDropService:
                     sk_obj = skill_by_id.get(sid) or all_skills_map.get(sid)
                     if not lid or lid in excluded or lid in seen_cand_ids or not sk_obj:
                         continue
-                    if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                    if lid in passed_lesson_ids:
                         continue
                     if not self._verify_lesson_relevance(item, sk_obj.get("name", ""), sid, career_title, onet_soc_code=onet_soc_code):
                         continue
@@ -629,22 +630,32 @@ class DailyDropService:
                 non_video_adapters = ["structured_tutorial", "open_textbook"]
 
             gen_specs = []
-            max_jit = 2
+            max_jit = 3 if len(candidates) < DAILY_DROP_SIZE else 2
+            # Prioritize covering distinct missing focus skills (1 each first) before doubling up
             for idx, sk in enumerate(focus_skills):
                 sid = sk["id"]
                 have = by_skill_count.get(sid, 0)
-                want = 2 if idx < 3 else 1
-                for slot in range(max(0, want - have)):
-                    pref = ["youtube"] if (idx + slot) % 2 == 0 else non_video_adapters
+                if have < 1:
+                    pref = non_video_adapters if idx % 2 == 0 else ["youtube"]
                     gen_specs.append((sk, pref))
                     if len(gen_specs) >= max_jit:
                         break
-                if len(gen_specs) >= max_jit:
-                    break
+            if len(gen_specs) < max_jit:
+                for idx, sk in enumerate(focus_skills):
+                    sid = sk["id"]
+                    have = by_skill_count.get(sid, 0) + sum(1 for g_sk, _ in gen_specs if g_sk["id"] == sid)
+                    want = 2 if idx < 3 else 1
+                    for slot in range(max(0, want - have)):
+                        pref = ["youtube"] if (idx + slot) % 2 == 0 else non_video_adapters
+                        gen_specs.append((sk, pref))
+                        if len(gen_specs) >= max_jit:
+                            break
+                    if len(gen_specs) >= max_jit:
+                        break
 
-            sem = asyncio.Semaphore(2)
+            sem = asyncio.Semaphore(3)
             is_cold_career = len(candidates) < DAILY_DROP_SIZE
-            jit_timeout = 20.0 if (is_cold_career or force_worker_topup) else 10.0
+            jit_timeout = 24.0 if (is_cold_career or force_worker_topup) else 12.0
 
             async def _gen_one(sk_item: Dict[str, Any], pref_adapters: List[str]):
                 async with sem:
@@ -699,7 +710,7 @@ class DailyDropService:
                 sk_obj = skill_by_id.get(sid)
                 if not lid or lid in seen_cand_ids or not sk_obj:
                     continue
-                if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                if lid in passed_lesson_ids:
                     continue
                 if self._verify_lesson_relevance(item, sk_obj["name"], sid, career_title, onet_soc_code=onet_soc_code):
                     candidates.append(item)
@@ -760,7 +771,7 @@ class DailyDropService:
                 sid = item.get("associated_skill_id")
                 if not lid or lid in seen_cand_ids or lid in excluded:
                     continue
-                if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                if lid in passed_lesson_ids:
                     continue
                 if not _is_adapter_compatible_with_career(item, career_title, onet_soc_code=onet_soc_code):
                     continue
@@ -814,7 +825,7 @@ class DailyDropService:
                     lid = item.get("id")
                     if not lid or lid in seen_cand_ids or lid in excluded:
                         continue
-                    if self.rec_service.history_service.has_passed_lesson(user_id, lid):
+                    if lid in passed_lesson_ids:
                         continue
                     title_lower = (item.get("title") or "").lower()
                     url_lower = (item.get("source_url") or "").lower()
@@ -893,7 +904,8 @@ class DailyDropService:
                     else:
                         act_mult = 1.05  # Fresh unseen lesson bonus
 
-                    return base_sim * diff_mult * src_mult * act_mult
+                    enrolled_mult = 1.65 if sid in enrolled_ids else 0.55
+                    return base_sim * diff_mult * src_mult * act_mult * enrolled_mult
 
                 candidates.sort(key=_daily_drop_rank_score, reverse=True)
             except Exception as rank_err:
