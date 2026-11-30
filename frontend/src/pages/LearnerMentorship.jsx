@@ -180,7 +180,15 @@ export default function LearnerMentorship({
   const [sessionFocusSkill, setSessionFocusSkill] = useState(skills[0]?.name || '');
   const [sessionNotes, setSessionNotes] = useState('');
   const [bookingSession, setBookingSession] = useState(false);
+  const [confirmCancelSession, setConfirmCancelSession] = useState(null);
+  const [cancellingSession, setCancellingSession] = useState(false);
   const messagesEndRef = useRef(null);
+  const qaSearchRef = useRef(qaSearch);
+  const qaSkillFilterRef = useRef(qaSkillFilter);
+  useEffect(() => {
+    qaSearchRef.current = qaSearch;
+    qaSkillFilterRef.current = qaSkillFilter;
+  }, [qaSearch, qaSkillFilter]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -271,13 +279,18 @@ export default function LearnerMentorship({
   useEffect(() => {
     loadEcosystem();
     let isMounted = true;
-    const interval = setInterval(async () => {
+    let tick = 0;
+    const pollEcosystem = async (forceMatches = false) => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      tick += 1;
       try {
-        const [mRes, cRes, sRes] = await Promise.all([
-          getMentorMatches(),
-          getMentorshipConnections('learner'),
-          getMentorshipSessions('learner'),
+        const shouldRefreshMatches = forceMatches || tick % 4 === 1;
+        const [mRes, cRes, sRes, pRes, qRes] = await Promise.all([
+          shouldRefreshMatches ? getMentorMatches().catch(() => null) : Promise.resolve(null),
+          getMentorshipConnections('learner').catch(() => null),
+          getMentorshipSessions('learner').catch(() => null),
+          getMentorPulseFeed().catch(() => null),
+          getMentorshipQuestions({ q: qaSearchRef.current, skillTag: qaSkillFilterRef.current }).catch(() => null),
         ]);
         if (!isMounted) return;
         if (mRes) setMatchData(mRes);
@@ -294,13 +307,23 @@ export default function LearnerMentorship({
             [...sRes.sessions].sort((a, b) => new Date(a.slot_start_iso) - new Date(b.slot_start_iso))
           );
         }
+        if (pRes?.posts) setPulsePosts(pRes.posts);
+        if (qRes?.questions) setQuestions(qRes.questions);
       } catch {
         // Ignore transient background poll errors
       }
-    }, 5000);
+    };
+    const interval = setInterval(() => pollEcosystem(false), 2500);
+    const onWake = () => {
+      if (typeof document === 'undefined' || !document.hidden) pollEcosystem(true);
+    };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
     return () => {
       isMounted = false;
       clearInterval(interval);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
     };
   }, [user?.id]);
 
@@ -482,8 +505,10 @@ export default function LearnerMentorship({
   };
 
   const handleCancelSession = async (sessionId) => {
+    setCancellingSession(true);
     try {
       await cancelMentorshipSession(sessionId);
+      setConfirmCancelSession(null);
       setToastMessage('Session cancelled and time slot released.');
       const sRes = await getMentorshipSessions('learner');
       setSessions(sRes.sessions || []);
@@ -493,6 +518,8 @@ export default function LearnerMentorship({
       }
     } catch (err) {
       setToastMessage(err.message || 'Failed to cancel session.');
+    } finally {
+      setCancellingSession(false);
     }
   };
 
@@ -1652,7 +1679,7 @@ export default function LearnerMentorship({
                           <button
                             type="button"
                             className="btn btn--ghost btn--xs"
-                            onClick={() => handleCancelSession(sess.id)}
+                            onClick={() => setConfirmCancelSession(sess)}
                           >
                             Cancel Slot
                           </button>
@@ -1737,6 +1764,39 @@ export default function LearnerMentorship({
             </div>
           )}
         </>
+      )}
+
+      {confirmCancelSession && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cancel-session-modal-title">
+          <div className="modal-panel" style={{ maxWidth: '420px', padding: '22px' }}>
+            <h3 id="cancel-session-modal-title" style={{ fontSize: '1.05rem', marginBottom: '8px' }}>
+              Cancel 1-on-1 Session?
+            </h3>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '18px' }}>
+              Are you sure you want to cancel <strong>&ldquo;{confirmCancelSession.topic}&rdquo;</strong> with{' '}
+              <strong>{confirmCancelSession.mentor_name || 'your mentor'}</strong>? Your mentor will be notified and this time slot will be released.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setConfirmCancelSession(null)}
+                disabled={cancellingSession}
+              >
+                Keep Session
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                style={{ background: 'var(--status-danger, #dc2626)', borderColor: 'var(--status-danger, #dc2626)' }}
+                onClick={() => handleCancelSession(confirmCancelSession.id)}
+                disabled={cancellingSession}
+              >
+                {cancellingSession ? 'Cancelling...' : 'Yes, Cancel Slot'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toastMessage && (

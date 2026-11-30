@@ -440,6 +440,17 @@ async def search_career(request: CareerSearchRequest, http_req: Request):
             print(f"[career-search] Kinesthetic redirect lookup notice: {redir_err}")
 
         if rows:
+            # Preserve the curated priority order in rule["target_soc_codes"] / rule["target_titles"]
+            # instead of Postgres arbitrary IN(...) row order so clinical/exercise-science roles rank first.
+            soc_order = {soc: idx for idx, soc in enumerate(rule.get("target_soc_codes") or [])}
+            title_order = {t.lower(): idx for idx, t in enumerate(rule.get("target_titles") or [])}
+            rows.sort(
+                key=lambda r: (
+                    soc_order.get(r.get("onet_soc_code") or "", 999),
+                    title_order.get((r.get("title") or "").lower(), 999),
+                    r.get("title") or "",
+                )
+            )
             candidates_out = []
             for idx, r in enumerate(rows[:6]):
                 fm = classify_career_field(r.get("title", ""), r.get("onet_soc_code"))

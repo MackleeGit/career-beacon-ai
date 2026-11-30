@@ -113,12 +113,10 @@ def _lesson_matches_career(
     if not lesson_tags:
         fallback_fid = item.get("field_id") or c_meta.get("field_id")
         lesson_tags = [fallback_fid] if fallback_fid else []
-    if lesson_tags and learner_field in lesson_tags:
-        return True
 
-    # If the lesson teaches one of the learner's explicitly enrolled canonical skills,
-    # allow cross-occupation sharing ONLY when the lesson's LLM domain_tags include
-    # the learner's canonical career field (prevents e.g. clinical lessons leaking into ops/tech).
+    # Never let an explicit cross-field career lesson (e.g. Nuclear Engineer -> 'engineering')
+    # leak into another primary field (e.g. 'science') via loose LLM domain_tags unless the
+    # learner is actually enrolled in that shared canonical skill.
     skill_id = item.get("associated_skill_id")
     if enrolled_skill_ids and skill_id in enrolled_skill_ids:
         if lesson_tags:

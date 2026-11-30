@@ -35,9 +35,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
-from app.core.career_fields import CAREER_FIELDS
+from app.core.career_fields import CAREER_FIELDS, classify_career_field
 from app.core.database import supabase_client
-from app.services.embedding_service import EmbeddingService, _embedding_cache
+from app.services.embedding_service import EmbeddingService, _embedding_cache, _extract_skill_root_tokens
 
 logger = logging.getLogger("career_beacon.mentorship_service")
 
@@ -540,19 +540,34 @@ class MentorshipService:
         except Exception:
             learner_domain_vec, learner_skills_vec, learner_tier_vec = None, None, None
 
-        learner_field_id, learner_field_sim, _, learner_active_tiers = self._resolve_tier_via_centroid(
+        # Anchor learner's primary field deterministically via classify_career_field first so generic tokens
+        # like "Safety" or "Ethics" don't push Biology/Clinical roles into 'trades_safety'.
+        canonical_learner_fid = classify_career_field(ctx.get("career_title") or "", None).get("field_id")
+        centroid_fid, learner_field_sim, _, centroid_tiers = self._resolve_tier_via_centroid(
             learner_tier_vec or learner_domain_vec,
             field_centroids,
         )
-        # For interdisciplinary / middle-ground careers (e.g., Bioinformatics = science + tech,
-        # FinTech = finance + tech, Health Informatics = healthcare + tech), also resolve the
-        # competency vector (`learner_skills_vec`) so if the role is in Tier A (`science`) while
-        # the technical skill stack is in Tier B (`tech`), Tier B is included as an active bridge tier.
+        learner_field_id = canonical_learner_fid or centroid_fid
+        # Restrict automatic interdisciplinary bridge tiers to adjacent domains (e.g., science <-> tech/healthcare)
+        _ADJACENT_BRIDGE_MAP = {
+            "tech": {"engineering", "science", "finance", "business_ops"},
+            "engineering": {"tech", "trades_safety"},
+            "healthcare": {"science"},
+            "science": {"healthcare", "tech"},
+            "finance": {"business_ops", "tech"},
+            "business_ops": {"finance", "tech"},
+            "trades_safety": {"engineering"},
+        }
+        allowed_bridges = _ADJACENT_BRIDGE_MAP.get(learner_field_id, set())
+        learner_active_tiers = [learner_field_id] if learner_field_id else []
+        for t_fid in centroid_tiers:
+            if t_fid in allowed_bridges and t_fid not in learner_active_tiers:
+                learner_active_tiers.append(t_fid)
         skills_field_id, _, _, _ = self._resolve_tier_via_centroid(
             learner_skills_vec,
             field_centroids,
         )
-        if skills_field_id and skills_field_id not in learner_active_tiers:
+        if skills_field_id and skills_field_id in allowed_bridges and skills_field_id not in learner_active_tiers:
             learner_active_tiers.append(skills_field_id)
 
         learner_conns = {
@@ -577,8 +592,15 @@ class MentorshipService:
                 return True
             v_m = skill_vec_map.get(m_skill)
             v_l = skill_vec_map.get(l_skill)
-            if v_m and v_l and _cosine_similarity(v_m, v_l) >= SEMANTIC_SKILL_SIM_THRESHOLD:
-                return True
+            if v_m and v_l:
+                sim = _cosine_similarity(v_m, v_l)
+                if sim >= 0.90:
+                    return True
+                if sim >= SEMANTIC_SKILL_SIM_THRESHOLD:
+                    # Require >= 1 shared domain root token so e.g. 'Structural Analysis' (0.84)
+                    # never falsely equates to 'Ethical Review Submission'.
+                    if _extract_skill_root_tokens(m_skill) & _extract_skill_root_tokens(l_skill):
+                        return True
             return False
 
         for m in mentors:
@@ -595,10 +617,18 @@ class MentorshipService:
             skills_sim = _cosine_similarity(learner_skills_vec, m_sk_vec)
             sem_sim = (0.50 * domain_sim) + (0.50 * skills_sim)
 
-            mentor_field_id, mentor_field_sim, _, mentor_active_tiers = self._resolve_tier_via_centroid(
+            m_raw_domain = (m.get("primary_domain") or "").strip().lower()
+            centroid_m_fid, mentor_field_sim, _, centroid_m_tiers = self._resolve_tier_via_centroid(
                 m_dom_vec,
                 field_centroids,
             )
+            if m_raw_domain in CAREER_FIELDS:
+                mentor_field_id = m_raw_domain
+            elif m_raw_domain:
+                mentor_field_id = classify_career_field(m.get("primary_domain") or "", None).get("field_id") or centroid_m_fid
+            else:
+                mentor_field_id = centroid_m_fid
+            mentor_active_tiers = [mentor_field_id] if mentor_field_id else list(centroid_m_tiers)
             same_tier = bool(
                 learner_field_id
                 and mentor_field_id
@@ -607,10 +637,7 @@ class MentorshipService:
             is_bridge_tier = bool(
                 not same_tier
                 and mentor_field_id
-                and (
-                    mentor_field_id in learner_active_tiers
-                    or (learner_field_id and learner_field_id in mentor_active_tiers)
-                )
+                and mentor_field_id in learner_active_tiers
             )
 
             mentor_skills = m.get("expertise_skills", [])
@@ -1681,6 +1708,11 @@ class MentorshipService:
         if not sess:
             raise ValueError("Session not found.")
         sess["status"] = "cancelled"
+        sess["cancelled_at"] = _utc_now_iso()
+        if user_id and user_id == sess.get("mentor_id"):
+            sess["cancelled_by"] = "mentor"
+        elif user_id and user_id == sess.get("learner_id"):
+            sess["cancelled_by"] = "learner"
         self._save_store(store)
 
         # Dual-layer sync: update exact Supabase booking record when linked

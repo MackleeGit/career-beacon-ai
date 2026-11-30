@@ -636,7 +636,7 @@ class DailyDropService:
                 sid = sk["id"]
                 have = by_skill_count.get(sid, 0)
                 if have < 1:
-                    pref = non_video_adapters if idx % 2 == 0 else ["youtube"]
+                    pref = non_video_adapters if idx % 2 == 0 else (["youtube"] + non_video_adapters)
                     gen_specs.append((sk, pref))
                     if len(gen_specs) >= max_jit:
                         break
@@ -646,7 +646,7 @@ class DailyDropService:
                     have = by_skill_count.get(sid, 0) + sum(1 for g_sk, _ in gen_specs if g_sk["id"] == sid)
                     want = 2 if idx < 3 else 1
                     for slot in range(max(0, want - have)):
-                        pref = ["youtube"] if (idx + slot) % 2 == 0 else non_video_adapters
+                        pref = (["youtube"] + non_video_adapters) if (idx + slot) % 2 == 0 else non_video_adapters
                         gen_specs.append((sk, pref))
                         if len(gen_specs) >= max_jit:
                             break
@@ -790,13 +790,14 @@ class DailyDropService:
                         if sim is not None and sim > best_vec_sim:
                             best_vec_sim = float(sim)
                 item["similarity"] = best_vec_sim if best_vec_sim > 0 else 0.60
-                scored_fallbacks.append((best_vec_sim, float(item.get("source_trust_score") or 0.8), item))
+                is_enrolled = 1 if sid in enrolled_set else 0
+                scored_fallbacks.append((is_enrolled, best_vec_sim, float(item.get("source_trust_score") or 0.8), item))
 
-            # Sort strictly by semantic relevance to the learner's career & enrolled skills first!
-            scored_fallbacks.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            # Sort enrolled-skill matches first, then strict semantic relevance!
+            scored_fallbacks.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
 
             # Tier 1: Strong semantic match (>= 0.58 cosine similarity)
-            for sim_val, _, item in scored_fallbacks:
+            for _, sim_val, _, item in scored_fallbacks:
                 if sim_val < 0.58 and len(candidates) >= DAILY_DROP_SIZE:
                     break
                 if sim_val >= 0.58:
@@ -808,7 +809,7 @@ class DailyDropService:
             # Tier 2: Graceful guarantee so user is NEVER left with < 3 lessons in their drop,
             # taking the highest-similarity same-field lessons available.
             if len(candidates) < DAILY_DROP_SIZE:
-                for sim_val, _, item in scored_fallbacks:
+                for _, sim_val, _, item in scored_fallbacks:
                     if item["id"] in seen_cand_ids:
                         continue
                     candidates.append(item)
@@ -816,9 +817,8 @@ class DailyDropService:
                     if len(candidates) >= DAILY_DROP_SIZE:
                         break
 
-            # Tier 3: Ultimate safety net — if the learner's exact field had fewer than 3 lessons in the entire reservoir,
-            # pick the semantically closest lessons across adjacent compatible fields (excluding clinical/medical contamination)
-            # so a learner is NEVER left with < 3 cards.
+            # Tier 3: Ultimate safety net — only if the learner's exact field had fewer than 3 lessons in the reservoir,
+            # pick the semantically closest compatible lessons (never nuclear/medical cross-contamination).
             if len(candidates) < DAILY_DROP_SIZE and rpc_rows:
                 adj_scored: List[tuple] = []
                 for item in rpc_rows:
@@ -826,6 +826,10 @@ class DailyDropService:
                     if not lid or lid in seen_cand_ids or lid in excluded:
                         continue
                     if lid in passed_lesson_ids:
+                        continue
+                    if not _is_adapter_compatible_with_career(item, career_title, onet_soc_code=onet_soc_code):
+                        continue
+                    if not _lesson_matches_career(item, career_title, onet_soc_code=onet_soc_code, enrolled_skill_ids=enrolled_set):
                         continue
                     title_lower = (item.get("title") or "").lower()
                     url_lower = (item.get("source_url") or "").lower()

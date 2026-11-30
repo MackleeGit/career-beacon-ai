@@ -491,7 +491,10 @@ export default function Recommendations({
         if (onSkillUpdated && activeQuizLesson.associated_skill_id && res.new_proficiency != null) {
           onSkillUpdated({
             skillId: activeQuizLesson.associated_skill_id,
+            skillName: activeQuizLesson.skill_name,
+            skillCategory: activeQuizLesson.skill_category,
             newProficiency: res.new_proficiency,
+            evidenceSource: 'quiz_verified',
             skillMastered: res.skill_mastered,
           });
         }
@@ -598,19 +601,20 @@ export default function Recommendations({
           <div>
             <h2 style={{ fontSize: '1.35rem', marginBottom: '6px' }}>
               {feedSubTab === 'daily'
-                ? `Daily Focus: ${dailyDrop?.target_skill_name || 'Assessed Priority Gaps'}`
+                ? "Today's Daily Focus Drop"
                 : feedSubTab === 'completed'
                 ? 'Completed & Reviewed Library'
                 : 'Saved Lessons'}
             </h2>
-            {feedSubTab === 'daily' && Array.isArray(dailyDrop?.focus_skill_names) && dailyDrop.focus_skill_names.length > 1 && (
+            {feedSubTab === 'daily' && Array.isArray(dailyDrop?.lessons) && dailyDrop.lessons.length > 0 && (
               <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Active skills covered today: {dailyDrop.focus_skill_names.join(' · ')}
+                Skills covered today:{' '}
+                {Array.from(new Set(dailyDrop.lessons.map((l) => l.skill_name).filter(Boolean))).join(' · ')}
               </div>
             )}
             <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', maxWidth: '620px', lineHeight: 1.55 }}>
               {feedSubTab === 'daily'
-                ? 'Curated modules calibrated to your priority skill gaps and proficiency history. Complete each 5-question checkpoint (60% to pass) to extend your daily streak.'
+                ? 'Three micro-lessons tailored to your highest-priority career skill gaps. Pass each 5-question quiz (60%+) to raise your verified mastery and streak.'
                 : feedSubTab === 'completed'
                 ? 'Archived micro-learning modules where you passed the 5-question checkpoint. Review concepts and re-take quizzes anytime.'
                 : 'Bookmarked lessons saved for reference during your study sessions.'}

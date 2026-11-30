@@ -75,7 +75,7 @@ export default function NotificationBell({
     const list = [];
     const now = new Date();
 
-    // 1. Session Notifications (Ranked strictly by proximity in time)
+    // 1. Session Notifications (Tiered proximity reminders + cancellation alerts)
     const upcomingSessions = [...sessions]
       .filter((s) => s.status !== 'cancelled' && s.status !== 'completed')
       .sort((a, b) => new Date(a.slot_start_iso) - new Date(b.slot_start_iso));
@@ -85,9 +85,13 @@ export default function NotificationBell({
       const diffMs = startTime - now;
       const diffHours = diffMs / (1000 * 60 * 60);
 
-      // Show all upcoming booked sessions (up to 14 days ahead) so newly booked 1:1 sessions immediately notify the mentee & mentor
+      // Show all upcoming booked sessions (up to 14 days ahead)
+      // Tiered reminder IDs (`scheduled` -> `24h` -> `starting`) mean marking the initial booking
+      // read still re-surfaces fresh countdown reminders automatically as time narrows!
       if (diffHours > -0.75 && diffHours <= 336) {
         const isUrgent = diffHours <= 24;
+        const reminderTier =
+          diffHours <= 0.5 ? 'starting' : diffHours <= 24 ? '24h' : 'scheduled';
         const timeLabel =
           diffHours < 0
             ? 'In Progress Now'
@@ -102,11 +106,18 @@ export default function NotificationBell({
             ? sess.mentor_name || 'Mentor'
             : sess.learner_name || 'Mentee';
 
+        const titlePrefix =
+          reminderTier === 'starting'
+            ? 'Session Starting Soon'
+            : reminderTier === '24h'
+            ? 'Upcoming 1-on-1 Reminder'
+            : '1-on-1 Session Scheduled';
+
         list.push({
-          id: `sess-${sess.id}`,
+          id: `sess-${sess.id}-${reminderTier}`,
           type: 'session',
           priority: isUrgent ? 'high' : 'normal',
-          title: `1-on-1 Session Scheduled · ${timeLabel}`,
+          title: `${titlePrefix} · ${timeLabel}`,
           body: `"${sess.topic}" with ${otherParty}. Focus: ${sess.focus_skill || 'Career Roadmap'}.`,
           meetingUrl: sess.meeting_url,
           tab: role === 'learner' ? 'mentorship' : 'calendar',
@@ -116,6 +127,67 @@ export default function NotificationBell({
         });
       }
     });
+
+    // 1B. Cancelled Session Notifications (alert counterparty immediately when cancelled)
+    sessions
+      .filter((s) => s.status === 'cancelled')
+      .forEach((sess) => {
+        if (sess.cancelled_by && sess.cancelled_by === role) return;
+        const otherParty =
+          role === 'learner'
+            ? sess.mentor_name || 'Mentor'
+            : sess.learner_name || 'Learner';
+        const slotLabel =
+          sess.display_label ||
+          (sess.slot_start_iso ? new Date(sess.slot_start_iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : 'upcoming slot');
+
+        list.push({
+          id: `sess-cancelled-${sess.id}`,
+          type: 'session',
+          priority: 'high',
+          title: `Session Cancelled · ${otherParty}`,
+          body: `${otherParty} cancelled "${sess.topic || '1-on-1 Session'}" (${slotLabel}). The time slot has been released.`,
+          tab: role === 'learner' ? 'mentorship' : 'calendar',
+          subTab: role === 'learner' ? 'sessions' : 'upcoming',
+          timestamp: sess.cancelled_at || sess.created_at || now.toISOString(),
+        });
+      });
+
+    // 1C. Completed & Mentor-Endorsed Session Notifications (for learners)
+    if (role === 'learner') {
+      sessions
+        .filter((s) => s.status === 'completed')
+        .forEach((sess) => {
+          const mentorName = sess.mentor_name || 'Your mentor';
+          const endorsed = sess.endorsed_skill;
+          if (endorsed && (typeof endorsed === 'object' ? endorsed.skill_name : endorsed)) {
+            const skillName = typeof endorsed === 'object' ? endorsed.skill_name : endorsed;
+            const boost = (typeof endorsed === 'object' && endorsed.proficiency_boost) || 15;
+            const note = typeof endorsed === 'object' && endorsed.feedback_note ? ` Note: "${endorsed.feedback_note}"` : '';
+            list.push({
+              id: `sess-endorsed-${sess.id}`,
+              type: 'session',
+              priority: 'high',
+              title: `Skill Endorsed (+${boost}%) · ${skillName}`,
+              body: `${mentorName} completed "${sess.topic || '1-on-1 Session'}" and verified ${skillName}.${note}`,
+              tab: 'mentorship',
+              subTab: 'sessions',
+              timestamp: (typeof endorsed === 'object' && endorsed.endorsed_at) || sess.created_at || now.toISOString(),
+            });
+          } else {
+            list.push({
+              id: `sess-completed-${sess.id}`,
+              type: 'session',
+              priority: 'normal',
+              title: `Session Completed · ${mentorName}`,
+              body: `${mentorName} marked "${sess.topic || '1-on-1 Session'}" as completed.`,
+              tab: 'mentorship',
+              subTab: 'sessions',
+              timestamp: sess.created_at || now.toISOString(),
+            });
+          }
+        });
+    }
 
     // 2. Connection Notifications
     connections.forEach((conn) => {

@@ -1,5 +1,5 @@
 // src/pages/LearnerDashboard.jsx
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../lib/SupabaseClient';
 import {
   getRecommendations,
@@ -264,6 +264,12 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
 
   const [learnerSessions, setLearnerSessions] = useState([]);
   const [learnerConnections, setLearnerConnections] = useState([]);
+  const syncedEndorsementsRef = useRef(new Set());
+  const isInitialSessSyncRef = useRef(true);
+  const skillsRef = useRef(skills);
+  useEffect(() => {
+    skillsRef.current = skills;
+  }, [skills]);
 
   useEffect(() => {
     let isMounted = true;
@@ -275,22 +281,64 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
           getMentorshipSessions('learner').catch(() => ({ sessions: [] })),
         ]);
         if (isMounted) {
+          const nextSessions = sRes.sessions || [];
           setLearnerConnections(cRes.connections || []);
-          setLearnerSessions(sRes.sessions || []);
+          setLearnerSessions(nextSessions);
+
+          // Live sync newly endorsed skills into the Skill Graph without requiring page reload
+          if (isInitialSessSyncRef.current) {
+            nextSessions.forEach((sess) => {
+              if (sess?.status === 'completed' && sess?.endorsed_skill) {
+                syncedEndorsementsRef.current.add(sess.id);
+              }
+            });
+            isInitialSessSyncRef.current = false;
+          } else if (onSkillUpdated) {
+            nextSessions.forEach((sess) => {
+              const endorsed = sess?.endorsed_skill;
+              if (sess?.status !== 'completed' || !endorsed || syncedEndorsementsRef.current.has(sess.id)) {
+                return;
+              }
+              syncedEndorsementsRef.current.add(sess.id);
+              const skillName = (typeof endorsed === 'object' ? endorsed.skill_name : endorsed) || '';
+              if (!skillName.trim()) return;
+              const matchedSkill = (skillsRef.current || []).find(
+                (sk) => (sk.name || '').trim().toLowerCase() === skillName.trim().toLowerCase()
+              );
+              if (matchedSkill) {
+                const boostProf =
+                  typeof endorsed === 'object' && endorsed.new_proficiency != null
+                    ? endorsed.new_proficiency
+                    : Math.min(100, (matchedSkill.proficiency || 20) + 15);
+                onSkillUpdated({
+                  skillId: matchedSkill.id,
+                  skillName: matchedSkill.name,
+                  skillCategory: matchedSkill.category,
+                  newProficiency: Math.max(matchedSkill.proficiency || 0, boostProf),
+                  evidenceSource: 'mentor_verified',
+                });
+              }
+            });
+          }
         }
       } catch {
         // silent fallback
       }
     }
     loadNotificationsData();
-    const interval = setInterval(() => {
+    const handleWakeSync = () => {
       if (typeof document === 'undefined' || !document.hidden) {
         loadNotificationsData();
       }
-    }, 15000);
+    };
+    const interval = setInterval(handleWakeSync, 2500);
+    window.addEventListener('focus', handleWakeSync);
+    document.addEventListener('visibilitychange', handleWakeSync);
     return () => {
       isMounted = false;
       clearInterval(interval);
+      window.removeEventListener('focus', handleWakeSync);
+      document.removeEventListener('visibilitychange', handleWakeSync);
     };
   }, [user?.id]);
 
@@ -978,7 +1026,7 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
                 )}
               </section>
 
-              {/* 2. Above-the-Fold Next Actions: Up Next in Feed + Lowest-Rated Skills */}
+              {/* 2. Above-the-Fold Next Actions: Daily Learning Feed Launcher + Lowest-Rated Skills */}
               <div
                 style={{
                   display: 'grid',
@@ -986,98 +1034,23 @@ export default function LearnerDashboard({ user, career, skills = [], onSkillUpd
                   gap: '18px',
                 }}
               >
-                {/* Left: Recommended Next Lessons */}
-                <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
-                    <div>
-                      <h3 style={{ fontSize: '1rem' }}>Up Next in Your Sprint</h3>
-                      <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        Lessons queued for your highest-priority skill gaps
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--xs"
-                      onClick={() => navigateTo('feed', 'daily')}
-                      style={{ color: 'var(--accent)' }}
-                    >
-                      <span>Open feed</span>
-                      <ArrowRight size={12} />
+                {/* Left: Clean Learning Feed Launcher (No redundant 3-card preview) */}
+                <section className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1rem', marginBottom: '4px' }}>Daily Learning Feed</h3>
+                    <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                      Open your Learning Feed to complete today&apos;s 3-lesson Daily Focus Drop, earn verified quiz mastery, or use your daily 1-shot shuffle.
+                    </p>
+                  </div>
+                  <div style={{ padding: '18px 16px', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Calibrated for <strong style={{ color: 'var(--text-primary)' }}>{career?.title || 'your target career'}</strong>
+                    </span>
+                    <button type="button" className="btn btn--primary btn--sm" onClick={() => navigateTo('feed', 'daily')}>
+                      <span>Open Learning Feed</span>
+                      <ArrowRight size={14} />
                     </button>
                   </div>
-
-                  {overviewFeed.loading ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }} aria-busy="true">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--accent)', fontWeight: 500 }}>
-                        <div className="spinner" style={{ width: '13px', height: '13px', borderWidth: '2px' }} />
-                        <span>Generating your personalized Daily Focus Drop...</span>
-                      </div>
-                      <Skeleton height="56px" />
-                      <Skeleton height="56px" />
-                      <Skeleton height="56px" />
-                    </div>
-                  ) : overviewFeed.error ? (
-                    <div style={{ padding: '20px 14px', textAlign: 'center', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
-                      <p style={{ fontSize: '0.84rem', color: 'var(--danger, #dc2626)', marginBottom: '10px' }}>
-                        {overviewFeed.error}
-                      </p>
-                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => setOverviewRetryKey((k) => k + 1)}>
-                        Retry
-                      </button>
-                    </div>
-                  ) : overviewFeed.recommendations.length === 0 ? (
-                    <div style={{ padding: '20px 14px', textAlign: 'center', background: 'var(--surface-subtle)', borderRadius: 'var(--r-sm)' }}>
-                      <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
-                        Open your Learning Feed to complete today's Daily Focus Drop.
-                      </p>
-                      <button type="button" className="btn btn--primary btn--sm" onClick={() => navigateTo('feed', 'daily')}>
-                        Open Learning Feed
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {overviewFeed.recommendations.map((item) => (
-                        <div
-                          key={item.id}
-                          style={{
-                            padding: '10px 12px',
-                            borderRadius: 'var(--r-sm)',
-                            background: 'var(--surface-subtle)',
-                            border: '1px solid var(--border-subtle)',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '12px',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-                              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent)' }}>
-                                {item.skill_name}
-                              </span>
-                              <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                <Clock size={11} />{' '}
-                                {item.video_id
-                                  ? `${item.estimated_minutes || item.duration_minutes || 12} min video`
-                                  : `${item.estimated_minutes || item.duration_minutes || 8} min read`}
-                              </span>
-                            </div>
-                            <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.title}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn--secondary btn--xs"
-                            onClick={() => navigateTo('feed', 'daily')}
-                            style={{ flexShrink: 0 }}
-                          >
-                            Start
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </section>
 
                 {/* Right: Priority Skill Gaps */}

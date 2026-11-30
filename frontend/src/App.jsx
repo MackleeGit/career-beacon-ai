@@ -230,10 +230,36 @@ export default function App() {
     setAppState('dashboard');
   };
 
-  const handleSkillUpdated = ({ skillId, newProficiency }) => {
-    setSkills((prev) =>
-      prev.map((s) => (s.id === skillId ? { ...s, proficiency: newProficiency } : s))
-    );
+  const handleSkillUpdated = ({ skillId, skillName, skillCategory, newProficiency, evidenceSource }) => {
+    setSkills((prev) => {
+      const exists = prev.some((s) => s.id === skillId);
+      if (exists) {
+        return prev.map((s) =>
+          s.id === skillId
+            ? {
+                ...s,
+                proficiency: newProficiency,
+                ...(evidenceSource ? { evidence_source: evidenceSource } : {}),
+              }
+            : s
+        );
+      }
+      // If a quiz verified a newly unlocked/domain skill not yet in local state, append it so the UI mirrors user_skills
+      if (skillId && skillName) {
+        return [
+          ...prev,
+          {
+            id: skillId,
+            name: skillName,
+            category: skillCategory || 'Technical',
+            proficiency: newProficiency,
+            evidence_source: evidenceSource || 'quiz_verified',
+            importance: 'optional',
+          },
+        ];
+      }
+      return prev;
+    });
   };
 
   const handleRecoveryComplete = () => {

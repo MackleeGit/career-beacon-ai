@@ -41,7 +41,7 @@ def _extract_skill_root_tokens(text: str) -> set:
         if len(w) < 3 or w in _SKILL_STOP_TOKENS:
             continue
         # Simple suffix stemming so 'containers'/'containerization' share 'container'
-        for suf in ("ization", "isation", "ment", "tion", "sion", "ing", "ers", "ed", "es", "s"):
+        for suf in ("ization", "isation", "izing", "ising", "ment", "tion", "sion", "ing", "ers", "ed", "es", "s"):
             if len(w) - len(suf) >= 4 and w.endswith(suf):
                 w = w[: -len(suf)]
                 break

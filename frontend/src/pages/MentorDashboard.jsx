@@ -220,22 +220,34 @@ export default function MentorDashboard({ user, userProfile, onRecalibrateCareer
   useEffect(() => {
     loadWorkspace();
     let isMounted = true;
-    const interval = setInterval(async () => {
+    const syncWorkspace = async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const [connRes, sessRes] = await Promise.all([
-          getMentorshipConnections('mentor'),
-          getMentorshipSessions('mentor'),
+        const [connRes, sessRes, qRes, pulseRes] = await Promise.all([
+          getMentorshipConnections('mentor').catch(() => null),
+          getMentorshipSessions('mentor').catch(() => null),
+          getMentorshipQuestions({ forMentor: true }).catch(() => null),
+          getMentorPulseFeed().catch(() => null),
         ]);
         if (isMounted) {
-          setConnections(connRes.connections || []);
-          setSessions(sessRes.sessions || []);
+          if (connRes?.connections) setConnections(connRes.connections);
+          if (sessRes?.sessions) setSessions(sessRes.sessions);
+          if (qRes?.questions) setQuestions(qRes.questions);
+          if (pulseRes?.posts) setPulsePosts(pulseRes.posts);
         }
       } catch {}
-    }, 15000);
+    };
+    const interval = setInterval(syncWorkspace, 2500);
+    const onWake = () => {
+      if (typeof document === 'undefined' || !document.hidden) syncWorkspace();
+    };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
     return () => {
       isMounted = false;
       clearInterval(interval);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
     };
   }, []);
 
